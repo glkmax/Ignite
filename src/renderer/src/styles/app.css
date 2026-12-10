@@ -195,14 +195,18 @@ p {
   color: var(--tinta);
   text-shadow: 0 1px 12px rgba(31, 0, 52, 0.9);
   max-width: 64ch;
-  white-space: nowrap;
+  /* quebra em até 2 linhas: a frase inteira aparece (numa linha só, "Pronto para instalar: ..." era cortada) */
+  text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   user-select: text;
 }
 .subtitulo[data-erro] {
   color: var(--erro);
-  white-space: normal;
+  /* erro aparece inteiro, sem limite de linhas */
+  display: block;
 }
 .aviso {
   margin-top: var(--e-1);
