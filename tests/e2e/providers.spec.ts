@@ -500,7 +500,17 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
         { id: 'p5', name: 'Port Gitea', repo: `${base}/gitea/p5/releases`, play: '{port}\\jogar.bat' },
         { id: 'p6', name: 'Port Adulterado', repo: `${base}/gitea/p6`, play: '{port}\\jogar.bat' },
         // principal no "GitHub" (fora do ar), reserva no Gitea
-        { id: 'p7', name: 'Port Com Reserva', repo: ['teste/instavel', `${base}/gitea/p5`], play: '{port}\\jogar.bat' }
+        {
+          id: 'p7',
+          name: 'Port Com Reserva',
+          repo: ['teste/instavel', `${base}/gitea/p5`],
+          // três jogos lado a lado (como o Clancy): precisam caber na ficha
+          play: [
+            { label: 'Clancy Launcher', run: '{port}\\jogar.bat' },
+            { label: 'Series X', run: '{port}\\jogar.bat' },
+            { label: 'Series S', run: '{port}\\jogar.bat' }
+          ]
+        }
       ]
     })
   )
@@ -544,6 +554,25 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
   await page.locator('.cta').click()
   await expect(row('Port Com Reserva')).toContainText('v5.0.0 instalada', { timeout: 20_000 })
   await page.screenshot({ path: 'test-results/providers-reserva.png' })
+
+  // três botões de jogar cabem na ficha, na janela mínima e na grande
+  for (const [w, h] of [
+    [1024, 600],
+    [1600, 900]
+  ] as const) {
+    await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), [w, h])
+    await page.waitForTimeout(300)
+    await expect(page.locator('.cta-grupo .cta')).toHaveCount(3)
+    const fora = await page.evaluate(() => {
+      const ficha = document.querySelector('.ficha')!.getBoundingClientRect()
+      return [...document.querySelectorAll('.cta-grupo .cta')].filter((b) => {
+        const r = b.getBoundingClientRect()
+        return r.right > ficha.right + 1 || r.left < ficha.left - 1 || b.scrollWidth > b.clientWidth + 1
+      }).length
+    })
+    expect(fora, `${w}x${h}`).toBe(0)
+    await page.screenshot({ path: `test-results/providers-3-botoes-${w}.png` })
+  }
 
   // o principal volta: a próxima verificação já usa ele, e a versão dele aparece como atualização
   principalFora = false

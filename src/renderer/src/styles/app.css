@@ -1401,6 +1401,7 @@ p {
 
 /* rodapé da ficha: ação da versão à esquerda, Jogar à direita */
 .ficha__rodape {
+  container: rodape / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1428,10 +1429,36 @@ p {
 }
 .cta-grupo {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--e-1);
+  min-width: 0;
+  max-width: 100%;
 }
 .ficha__rodape .cta {
   min-width: 160px;
+}
+/* 3 ou mais jeitos de jogar (ex.: Clancy: launcher, Series X, Series S): o grupo ocupa a linha
+   inteira do rodapé e os botões dividem a largura, compactos, sem sair da ficha */
+.ficha__rodape > .cta-grupo:has(> .cta:nth-child(3)) {
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+}
+.cta-grupo:has(> .cta:nth-child(3)) .cta {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 var(--e-2);
+  font-size: var(--t-corpo);
+  letter-spacing: var(--tr-rotulo);
+}
+.cta svg {
+  flex-shrink: 0;
+}
+/* ficha estreita (janela de 1024px): sem o ícone de play, os três textos cabem numa linha */
+@container rodape (max-width: 600px) {
+  .cta-grupo:has(> .cta:nth-child(3)) .cta svg {
+    display: none;
+  }
 }
 
 .caixa {
