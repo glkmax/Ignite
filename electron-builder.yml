@@ -3,7 +3,8 @@ appId: com.glkmax.ignite
 productName: Ignite
 copyright: Copyright © 2026
 asar: true
-compression: maximum
+# normal: o "maximum" deixa o zip só um pouco menor e leva bem mais tempo para gerar
+compression: normal
 # só os idiomas usados: corta ~40 MB de .pak do Chromium
 electronLanguages:
   - pt-BR

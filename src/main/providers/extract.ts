@@ -53,15 +53,22 @@ async function listFiles(root: string, base = root): Promise<string[]> {
   return out
 }
 
-/** Devolve os arquivos que o pacote trouxe (relativos ao target), para saber o que é do port e o que é do jogador. */
-export async function extractInto(archive: string, staging: string, target: string, preserve: string[] = []): Promise<string[]> {
+/**
+ * Extrai `archive` numa pasta `staging` vazia e devolve a raiz do conteúdo: se o arquivo tem uma única
+ * pasta na raiz (comum no GitHub), a raiz é ela.
+ */
+export async function extractArchive(archive: string, staging: string): Promise<string> {
   await rm(staging, { recursive: true, force: true })
   await mkdir(staging, { recursive: true })
+  await runTar(archive, staging)
+  const entries = await readdir(staging, { withFileTypes: true })
+  return entries.length === 1 && entries[0].isDirectory() ? join(staging, entries[0].name) : staging
+}
+
+/** Devolve os arquivos que o pacote trouxe (relativos ao target), para saber o que é do port e o que é do jogador. */
+export async function extractInto(archive: string, staging: string, target: string, preserve: string[] = []): Promise<string[]> {
   try {
-    await runTar(archive, staging)
-    let root = staging
-    const entries = await readdir(staging, { withFileTypes: true })
-    if (entries.length === 1 && entries[0].isDirectory()) root = join(staging, entries[0].name)
+    const root = await extractArchive(archive, staging)
     const files = await listFiles(root)
     await mkdir(target, { recursive: true })
     await cp(root, target, { recursive: true, force: true, filter: preserve.length ? makePreserveFilter(target, preserve) : undefined })

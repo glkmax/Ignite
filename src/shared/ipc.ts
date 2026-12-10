@@ -162,6 +162,26 @@ export interface ProvidersState {
   configError: string | null
 }
 
+/** Atualização do próprio launcher (releases do GitHub). */
+export interface AppUpdateState {
+  /** versão em uso */
+  current: string
+  /**
+   * off: build de desenvolvimento (só o portable se atualiza); idle: em dia ou ainda não conferiu;
+   * downloading: baixando a nova; ready: baixada, aplica ao reiniciar; error: falhou (ver `error`)
+   */
+  status: 'off' | 'idle' | 'checking' | 'downloading' | 'ready' | 'error'
+  /** versão nova encontrada (sem "v") */
+  version: string | null
+  /** 0..1 durante o download */
+  fraction: number | null
+  error: string | null
+  /** última consulta às releases (ms) */
+  checkedAt: number | null
+  /** esta abertura veio de uma atualização: versão anterior */
+  updatedFrom: string | null
+}
+
 export interface LauncherState {
   phase: Phase
   gameName: string
@@ -186,10 +206,11 @@ export interface LauncherState {
   localePref: LocalePref
   /** idioma que o Windows indica (mostrado em "Automático (...)") */
   systemLocale: Locale
+  appUpdate: AppUpdateState
 }
 
 /** Estado do jogo (DownloadManager); o main junta os providers antes de enviar. */
-export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale'>
+export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale' | 'appUpdate'>
 
 export interface DiskInfo {
   dir: string
@@ -248,6 +269,12 @@ export interface InvokeMap {
   'saves:deleteCopy': { args: [key: string]; ret: void }
   /** abre a pasta onde ficam as cópias */
   'saves:openCopies': { args: []; ret: void }
+  /** confere agora se há versão nova do launcher (e baixa, se houver) */
+  'update:check': { args: []; ret: void }
+  /** fecha o launcher, troca os arquivos pela versão baixada e abre de novo */
+  'update:apply': { args: []; ret: void }
+  /** abre no navegador a página da release nova (ou da lista de releases) */
+  'update:openPage': { args: []; ret: void }
 }
 
 /** Canais de evento: main → renderer. */
@@ -295,7 +322,10 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'saves:restore',
   'saves:importFolder',
   'saves:deleteCopy',
-  'saves:openCopies'
+  'saves:openCopies',
+  'update:check',
+  'update:apply',
+  'update:openPage'
 ] as const
 
 export interface LauncherAPI {

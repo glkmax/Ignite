@@ -6,6 +6,7 @@ import { CommandBar } from './components/CommandBar'
 import { ProvidersPanel } from './components/ProvidersPanel'
 import { SettingsDrawer } from './components/SettingsDrawer'
 import { TitleBar } from './components/TitleBar'
+import { UpdateNotice } from './components/UpdateSection'
 import { VideoBackdrop } from './components/VideoBackdrop'
 import { connectLauncher, useLauncher, useT } from './store/launcher'
 import logo from './assets/img/logo-vi.png'
@@ -73,6 +74,7 @@ export function App(): React.JSX.Element {
                   {state.providers.configError}
                 </p>
               )}
+              <UpdateNotice state={state} />
               {actionError && (
                 <p className="aviso" role="alert">
                   {actionError}

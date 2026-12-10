@@ -209,6 +209,18 @@ p {
   font-size: var(--t-corpo);
   color: var(--erro);
 }
+/* versão nova do launcher baixada: não é erro, é convite (dourado, com o botão na mesma linha) */
+.aviso--update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--e-2);
+  row-gap: var(--e-meio);
+  color: var(--gv-gold);
+}
+.nota[data-erro] {
+  color: var(--erro);
+}
 
 /* ---------- faixa de comando: 3 / 6 / 3 ---------- */
 .comando {

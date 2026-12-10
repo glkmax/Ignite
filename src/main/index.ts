@@ -11,6 +11,7 @@ import { createMainWindow } from './window'
 import { useLauncherDataDir } from './data-dir'
 import { initLocale, localeState, setLocalePref } from './locale'
 import { isLocalePref, t } from '../shared/i18n'
+import { SelfUpdater } from './self-update/updater'
 
 const APP_ID = 'com.glkmax.ignite'
 const isDev = !app.isPackaged
@@ -76,7 +77,14 @@ async function boot(): Promise<void> {
   initLocale()
 
   // o jogo e os providers têm gerenciadores próprios; o renderer recebe um estado só
-  const fullState = (game: GameState = manager.getState()): LauncherState => ({ ...game, providers: providers.getState(), ...localeState() })
+  const fullState = (game: GameState = manager.getState()): LauncherState => ({
+    ...game,
+    providers: providers.getState(),
+    ...localeState(),
+    appUpdate: updater.getState()
+  })
+  // o próprio launcher: confere as releases do GitHub e troca os arquivos ao reiniciar
+  const updater: SelfUpdater = new SelfUpdater(() => send('state:changed', fullState()))
   const manager: DownloadManager = new DownloadManager(gameConfig, {
     onState: (state) => {
       send('state:changed', fullState(state))
@@ -270,6 +278,18 @@ async function boot(): Promise<void> {
     send('state:changed', fullState())
   })
 
+  handle('update:check', () => updater.check())
+  handle('update:apply', () => {
+    // instalando port ou rodando os passos do jogo: trocar os arquivos agora deixaria isso pela metade
+    if (manager.phaseNow === 'postInstall' || providers.getState().list.some((p) => p.task)) throw new Error(t().update.busy)
+    if (updater.apply(true)) app.quit()
+  })
+  handle('update:openPage', async () => {
+    const url = new URL(updater.page)
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com') throw new Error(t().portsConfig.main.httpsOnly)
+    await shell.openExternal(url.toString())
+  })
+
   handle('shell:openCredit', async () => {
     if (gameConfig.videoCredit.url) await shell.openExternal(gameConfig.videoCredit.url)
   })
@@ -305,12 +325,16 @@ async function boot(): Promise<void> {
   await manager.init()
   providers.setGpu(await detectGpu(() => app.getGPUInfo('basic') as Promise<{ gpuDevice?: { vendorId?: number }[] }>))
   await providers.init()
+  updater.init()
 
   let quitting = false
   app.on('before-quit', (event) => {
     if (quitting) return
     event.preventDefault()
     quitting = true
+    // versão nova baixada e o jogador fechou: troca os arquivos agora (sem reabrir)
+    if (updater.isReady) updater.apply(false)
+    updater.dispose()
     providers.dispose()
     void manager.shutdown().finally(() => app.quit())
   })

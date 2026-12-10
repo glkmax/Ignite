@@ -3,6 +3,7 @@ import { ExternalLink, FolderOpen, Unlink, X } from 'lucide-react'
 import { isLocalePref, LOCALES, type Messages } from '@shared/i18n'
 import type { LauncherState } from '@shared/ipc'
 import { useLauncher, useT } from '../store/launcher'
+import { UpdateSection } from './UpdateSection'
 
 const limits = (t: Messages): { kib: number; label: string }[] => [
   { kib: 0, label: t.launcher.noLimit },
@@ -136,6 +137,8 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
           </select>
           <p className="nota">{t.common.languageNote}</p>
         </section>
+
+        <UpdateSection state={state} />
 
         <section className="gaveta__grupo gaveta__grupo--rodape">
           <span className="rotulo">{t.launcher.credits}</span>

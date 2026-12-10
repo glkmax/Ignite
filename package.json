@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:e2e": "electron-vite build && playwright test",
     "build:win": "electron-vite build && electron-builder --win",
-    "build:dir": "electron-vite build && electron-builder --win --dir"
+    "build:dir": "electron-vite build && electron-builder --win --dir",
+    "release:win": "electron-vite build && electron-builder --win && node scripts/sha256.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
