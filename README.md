@@ -8,8 +8,6 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 
 **Website:** [ignite-pc.vercel.app](https://ignite-pc.vercel.app/)
 
-![Views](https://hits.sh/github.com/glkmax/Ignite.svg?label=views&color=f84fa3)
-
 <h2 align="center">☕ <a href="https://buymeacoffee.com/ignite.vi">BUY ME A COFFEE</a></h2>
 
 <p align="center">
@@ -174,3 +172,7 @@ host or change them.
 
 Ignite is an unofficial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two
 Interactive. Grand Theft Auto and related names, logos and artwork are trademarks of their owners.
+
+<p align="center">
+  <img src="https://hits.sh/github.com/glkmax/Ignite.svg?label=views&color=f84fa3" alt="Views">
+</p>
