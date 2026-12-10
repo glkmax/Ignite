@@ -9,7 +9,7 @@ describe('parseProvidersConfig', () => {
   it('aceita o mínimo e aplica padrões', () => {
     const [p] = parseProvidersConfig(ok())
     expect(p).toMatchObject({ id: 'p-1', asset: '*.zip', setup: [], updateAsset: null, preserve: [], description: '' })
-    expect(p.play).toEqual([{ run: '{port}\\jogar.bat', args: [], cwd: null, console: false, env: {}, label: '', admin: false, optional: false, once: false, gpu: null, ini: null }])
+    expect(p.play).toEqual([{ run: '{port}\\jogar.bat', args: [], cwd: null, console: false, env: {}, label: '', admin: false, optional: false, once: false, gpu: null, ini: null, clancy: null }])
   })
   it('aponta o campo errado na mensagem', () => {
     expect(() => parseProvidersConfig(ok({ repo: 'http://git.exemplo.com/dono/repo' }))).toThrow(/provider "p-1"\.repo/)
@@ -29,7 +29,7 @@ describe('marcadores e curinga', () => {
   const ctx = { game: 'C:\\Jogo', exe: 'C:\\Jogo\\g.exe', port: 'C:\\ports\\p-1', ports: 'C:\\ports' }
   it('expande {game} {exe} {port} {ports}', () => {
     expect(expandTokens('{port}\\run.bat', ctx)).toBe('C:\\ports\\p-1\\run.bat')
-    const base = { label: '', admin: false, optional: false, once: false, gpu: null, ini: null }
+    const base = { label: '', admin: false, optional: false, once: false, gpu: null, ini: null, clancy: null }
     const a = expandAction({ run: '{exe}', args: ['--dir={game}'], cwd: '{ports}', console: false, env: { X: '{port}' }, ...base }, ctx)
     expect(a).toEqual({ run: 'C:\\Jogo\\g.exe', args: ['--dir=C:\\Jogo'], cwd: 'C:\\ports', console: false, env: { X: 'C:\\ports\\p-1' }, ...base })
   })

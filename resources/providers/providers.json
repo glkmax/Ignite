@@ -179,29 +179,11 @@
         },
         {
           "label": "Series X",
-          "run": "{port}/bin/clancy.exe",
-          "args": [
-            "run",
-            "{exe}",
-            "--execute",
-            "--console",
-            "series-x"
-          ],
-          "cwd": "{port}",
-          "console": true
+          "clancy": "series-x"
         },
         {
           "label": "Series S",
-          "run": "{port}/bin/clancy.exe",
-          "args": [
-            "run",
-            "{exe}",
-            "--execute",
-            "--console",
-            "series-s"
-          ],
-          "cwd": "{port}",
-          "console": true
+          "clancy": "series-s"
         }
       ]
     }

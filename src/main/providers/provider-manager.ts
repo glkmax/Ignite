@@ -865,7 +865,7 @@ export class ProviderManager {
         }
         if (code !== 0 && !pre.optional) throw new Error(t().portsMain.stepFailed(what, code, this.logFile(id)))
       }
-      await runDetached(action, env, t().portsMain.playWith(c.name))
+      await runDetached(action, env, t().portsMain.playWith(c.name), this.portDir(id))
     } catch (err) {
       this.errors.set(id, (err as Error).message)
       this.emit(true)

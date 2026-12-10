@@ -279,11 +279,27 @@ async function boot(): Promise<void> {
     win = null
   })
   // jogando, a janela fica minimizada: sem verificação automática de versões até ela voltar
-  // o estado vem do próprio evento: no 'minimize', isMinimized() às vezes ainda responde false
-  win.on('minimize', () => providers.setWindowShown(false))
-  win.on('hide', () => providers.setWindowShown(false))
-  win.on('restore', () => providers.setWindowShown(true))
-  win.on('show', () => providers.setWindowShown(!win?.isMinimized()))
+  // o estado vem dos próprios eventos, guardado aqui: logo depois do 'minimize' o Windows às vezes
+  // manda um 'show' com isMinimized() ainda false, e a verificação voltava com o jogo aberto
+  let minimized = false
+  let hidden = false
+  const shown = (): void => providers.setWindowShown(!minimized && !hidden)
+  win.on('minimize', () => {
+    minimized = true
+    shown()
+  })
+  win.on('restore', () => {
+    minimized = false
+    shown()
+  })
+  win.on('hide', () => {
+    hidden = true
+    shown()
+  })
+  win.on('show', () => {
+    hidden = false
+    shown()
+  })
 
   // estado inicial só depois da janela existir (para a barra de tarefas refletir)
   await manager.init()

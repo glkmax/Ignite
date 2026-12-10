@@ -79,6 +79,7 @@ Forma curta: só o caminho, `"play": "{port}\\jogar.bat"`. Forma completa:
 - `once` (setup): roda só na primeira instalação, não nas atualizações.
 - `ini` + `set` (setup e beforePlay, no lugar de `run`): grava chaves num arquivo `chave = valor` sem mexer no resto (comentários, outras chaves). Cria o arquivo se não existir. Ex.: `{ "ini": "{port}/launcher.ini", "set": { "game_dir": "{game}" } }` aponta o launcher do port para a pasta do jogo.
 - `gpu` (setup e beforePlay): `"nvidia"` ou `"amd"` — o passo só roda quando o launcher detecta essa placa de vídeo (para testar: variável `LAUNCHER_GPU=nvidia`).
+- `clancy` (só em `play`, para ports do Clancy): `"series-x"`, `"series-s"` ou `"ini"`. Joga direto, sem abrir o launcher do Clancy, mas do mesmo jeito que o botão PLAY dele: lê as escolhas do `{port}/launcher.ini`, grava o `settings.ini` e o `menu_style.ini` do jogo em `{port}/data/<TitleId>/`, passa as mesmas variáveis `CLANCY_*` (pasta de dados, DLSS/FSR/XeSS, pular intro, mouse…) e roda `{port}/bin/clancy.exe run <jogo> --execute --console <valor>`. `"ini"` usa o console escolhido no launcher do Clancy. A saída vai para `{port}/logs/play.log` e `play-out.log`, sem janela. `run` é opcional (padrão `{port}/bin/clancy.exe`). Ex.: `{ "label": "Series X", "clancy": "series-x" }`.
 
 Tudo que `setup` e `play` rodam usa `/` nos caminhos sem problema (`{port}/bin/x.ps1`).
 

@@ -123,16 +123,21 @@ describe('textos por idioma no providers.json (name, description, label)', () =>
 })
 
 describe('Clancy no providers.json real', () => {
-  it('três botões: o launcher do Clancy e jogar direto em Series X ou S (clancy.exe run <exe> --execute --console ...)', async () => {
-    const { expandAction } = await import('./config')
+  it('três botões: o launcher do Clancy e jogar direto em Series X ou S, como o PLAY dele', () => {
     const real = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
     const clancy = real.find((p) => p.id === 'clancy')!
     expect(clancy.play.map((a) => a.label)).toEqual(['Launcher do Clancy', 'Series X', 'Series S'])
-    const ctx = { game: 'D:\\Jogo', exe: 'D:\\Jogo\\game_scarlett_master.exe', port: 'D:\\ports\\clancy', ports: 'D:\\ports' }
-    const direto = expandAction(clancy.play[1], ctx)
-    expect(direto.run.replaceAll('\\', '/')).toBe('D:/ports/clancy/bin/clancy.exe')
-    expect(direto.args).toEqual(['run', 'D:\\Jogo\\game_scarlett_master.exe', '--execute', '--console', 'series-x'])
-    expect(expandAction(clancy.play[2], ctx).args.slice(-2)).toEqual(['--console', 'series-s'])
-    expect(expandAction(clancy.play[0], ctx).run.replaceAll('\\', '/')).toBe('D:/ports/clancy/Clancy Launcher.exe')
+    expect(clancy.play[0].run).toBe('{port}/Clancy Launcher.exe')
+    expect(clancy.play[0].clancy).toBeNull()
+    expect(clancy.play.slice(1).map((a) => [a.clancy, a.run])).toEqual([
+      ['series-x', '{port}/bin/clancy.exe'],
+      ['series-s', '{port}/bin/clancy.exe']
+    ])
+  })
+  it('"clancy" só vale em play e só com series-x, series-s ou ini', () => {
+    const cfg = (extra: object): string => JSON.stringify({ providers: [{ id: 'p', name: 'P', repo: 'dono/port', play: '{port}\\\\x.bat', ...extra }] })
+    expect(() => parseProvidersConfig(cfg({ setup: { clancy: 'series-x' } }))).toThrow(/só vale em play/)
+    expect(() => parseProvidersConfig(cfg({ play: { clancy: 'xbox' } }))).toThrow(/series-x/)
+    expect(parseProvidersConfig(cfg({ play: { clancy: 'ini' } }))[0].play[0]).toMatchObject({ clancy: 'ini', run: '{port}/bin/clancy.exe' })
   })
 })

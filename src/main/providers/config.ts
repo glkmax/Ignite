@@ -35,6 +35,12 @@ export interface ProviderAction {
   once: boolean
   /** setup/beforePlay: roda só com essa placa de vídeo ("nvidia" ou "amd"); null = sempre */
   gpu: 'nvidia' | 'amd' | null
+  /**
+   * play: inicia como o PLAY do Clancy Launcher (ver clancy.ts): lê {port}/launcher.ini, grava as
+   * configurações do jogo e passa as variáveis CLANCY_*. Valor = console ("series-x", "series-s")
+   * ou "ini" para usar o do launcher.ini. null = ação comum.
+   */
+  clancy: 'series-x' | 'series-s' | 'ini' | null
 }
 
 /** Onde ficam as releases: GitHub ou um servidor Gitea/Forgejo (API compatível). */
@@ -190,8 +196,15 @@ function parseAction(v: unknown, where: string, allowIni: boolean): ProviderActi
   const o = v as Record<string, unknown>
   if (o.ini !== undefined && !allowIni) fail(`${where}.ini`, m.iniOnlyInSetup)
   if (o.ini !== undefined && o.run !== undefined) fail(where, m.runOrIni)
+  let clancy: ProviderAction['clancy'] = null
+  if (o.clancy !== undefined) {
+    if (allowIni) fail(`${where}.clancy`, m.clancyOnlyInPlay)
+    if (o.clancy !== 'series-x' && o.clancy !== 'series-s' && o.clancy !== 'ini') fail(`${where}.clancy`, m.clancyValue)
+    clancy = o.clancy as ProviderAction['clancy']
+  }
   const ini = o.ini !== undefined ? parseIni(o.ini, o.set, where) : null
-  const run = ini ? '' : str(o.run, `${where}.run`, true)!
+  // jogar como o Clancy: o executável padrão é o clancy.exe do pacote
+  const run = ini ? '' : clancy && o.run === undefined ? '{port}/bin/clancy.exe' : str(o.run, `${where}.run`, true)!
   const args = o.args ?? []
   if (!Array.isArray(args) || args.some((a) => typeof a !== 'string')) fail(`${where}.args`, m.textList)
   const env = o.env ?? {}
@@ -211,7 +224,8 @@ function parseAction(v: unknown, where: string, allowIni: boolean): ProviderActi
     admin: o.admin === true,
     optional: o.optional === true,
     once: o.once === true,
-    gpu: parseGpu(o.gpu, `${where}.gpu`)
+    gpu: parseGpu(o.gpu, `${where}.gpu`),
+    clancy
   }
 }
 
@@ -315,6 +329,7 @@ export function expandAction(a: ProviderAction, ctx: TokenContext): ProviderActi
     admin: a.admin,
     optional: a.optional,
     once: a.once,
-    gpu: a.gpu
+    gpu: a.gpu,
+    clancy: a.clancy
   }
 }

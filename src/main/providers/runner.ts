@@ -6,6 +6,7 @@
  */
 import { spawn, type SpawnOptions } from 'node:child_process'
 import { existsSync, openSync, closeSync } from 'node:fs'
+import { prepareClancyStart } from './clancy'
 import { dirname, extname, isAbsolute, join, normalize } from 'node:path'
 import type { ProviderAction } from './config'
 import { t } from '../../shared/i18n'
@@ -79,12 +80,47 @@ export function runAndWait(a: ProviderAction, env: Record<string, string>, logFi
 }
 
 /** Jogar: abre solto do launcher (fechar o launcher não fecha o jogo). */
-export function runDetached(a: ProviderAction, env: Record<string, string>, label: string): Promise<void> {
+export function runDetached(a: ProviderAction, env: Record<string, string>, label: string, portDir?: string): Promise<void> {
+  if (a.clancy && portDir) return runClancy(a, env, label, portDir)
   const { cmd, opts } = prepare(a, env, label)
   return new Promise((resolve, reject) => {
     const child = spawn(cmd.file, cmd.args, { ...opts, detached: true, stdio: 'ignore', windowsVerbatimArguments: cmd.verbatim })
     child.once('error', (err) => reject(new Error(`${label}: ${err.message}`)))
     child.once('spawn', () => {
+      child.unref()
+      resolve()
+    })
+  })
+}
+
+/**
+ * Jogar como o PLAY do Clancy Launcher: mesmas variáveis, mesmos arquivos do jogo, saída em
+ * logs\play.log e play-out.log, sem janela. As variáveis CLANCY_* herdadas não passam: só as dele.
+ */
+function runClancy(a: ProviderAction, env: Record<string, string>, label: string, portDir: string): Promise<void> {
+  const start = prepareClancyStart(portDir, a.clancy === 'ini' ? null : a.clancy)
+  if (!existsSync(start.exe)) throw new Error(t().portsConfig.runner.fileNotFound(label, start.exe))
+  const base = Object.fromEntries(Object.entries({ ...process.env, ...env, ...a.env }).filter(([k]) => !k.toUpperCase().startsWith('CLANCY_')))
+  const out = openSync(start.logs.out, 'w')
+  const err = openSync(start.logs.err, 'w')
+  return new Promise((resolve, reject) => {
+    const child = spawn(start.exe, start.args, {
+      cwd: start.cwd,
+      env: { ...base, ...start.env },
+      detached: true,
+      windowsHide: true,
+      stdio: ['ignore', out, err]
+    })
+    const close = (): void => {
+      closeSync(out)
+      closeSync(err)
+    }
+    child.once('error', (e) => {
+      close()
+      reject(new Error(`${label}: ${e.message}`))
+    })
+    child.once('spawn', () => {
+      close() // o filho já tem as próprias cópias dos arquivos
       child.unref()
       resolve()
     })
