@@ -8,7 +8,7 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 > What is downloaded, from where, and whether the user has the right to do so is entirely the user's own
 > responsibility and risk.
 
-![Ignite: ports catalog with versions, changelog and play buttons](docs/screenshots/ports.jpg)
+![Ignite: ports catalog with the port recommended for this PC, its PortWatch stats and versions](docs/screenshots/ports.jpg)
 
 [**Download the latest release**](https://github.com/glkmax/Ignite/releases/latest) ·
 [Add a provider](CONTRIBUTING.md) ·
@@ -18,20 +18,25 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 ## Features
 
 - **Game install.** Downloads the game with [aria2](https://aria2.github.io/), with pause, resume, a
-  speed limit and a free-space check, then runs the post-download steps (extract, move, clean up).
-  Already have the game? Point Ignite at the folder and skip the download.
+  speed limit and a free-space check, then runs the post-download steps (extra downloads, extract, move,
+  clean up). Public trackers are added on their own, so downloads find peers in seconds.
+  Already have the game? Point Ignite at the folder: with the game there, it goes straight to playing;
+  without it, Ignite skips the game download and only fetches what's missing.
 - **Ports catalog.** Every port (provider) comes from the releases of a GitHub or Gitea/Forgejo
   repository: versions with their changelogs, pre-releases, one-click install, update and rollback,
-  SHA-256 checks and fallback repositories.
-- **PortWatch stats.** For each port that [PortWatch](https://portwatch-vi.xyz/) tracks, Ignite shows
-  its progress in the race, the average fps that PortWatch Lab testers got with your graphics card (and
-  your processor, when there are enough tests), and tags the port recommended for your PC.
+  SHA-256 checks and fallback repositories. The catalog only lists the ports made for your graphics card
+  (NVIDIA or AMD), plus any you already installed.
+- **Recommended port and PortWatch stats.** For each port that [PortWatch](https://portwatch-vi.xyz/)
+  tracks, Ignite shows its progress in the race and the average fps that PortWatch Lab testers got with
+  your graphics card (and your processor, when there are enough tests), with and without ray tracing.
+  The port with the best average fps on your card (ray tracing off, at least 2 tests) is tagged
+  **Recommended**; with no fps data yet, the one furthest along in the race is.
 - **Several ways to play.** One button per way to start a port (for example Series X and Series S),
   with setup steps that run before each play.
 - **Saves.** Back up, restore and bring saves from another port or folder. Ignite backs them up on its
   own before every update, rollback or removal.
-- **Self-update.** Ignite checks its own releases, downloads the new version in the background and
-  installs it when you restart, keeping your settings, ports and saves.
+- **Self-update.** Ignite checks its own releases when it opens and updates itself on the spot,
+  keeping your settings, ports and saves. If you're in the middle of something, it waits for a restart.
 - **English and Brazilian Portuguese**, following Windows (changeable in Settings).
 
 | Install the game | Saves |
@@ -39,6 +44,19 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 | ![Install screen with download stats](docs/screenshots/install.jpg) | ![Saves tab of a port](docs/screenshots/saves.jpg) |
 
 ![Settings: install and ports folders, download speed limit, language and updates](docs/screenshots/settings.jpg)
+
+## Available ports
+
+| Port | Graphics cards | What it is | Source |
+|---|---|---|---|
+| **Larp** | NVIDIA, AMD (one entry each) | The LarpCity port. Series X or Series S. | [larpcity/larp](https://github.com/larpcity/larp), with git.larpcity.xyz and git.gtahub.st as fallbacks |
+| **LarpCity Neo** | NVIDIA, AMD (one entry each) | Experimental C++ edition of LarpCity, for testers. Its own folder, cache and saves, apart from Larp. | [larpcity/larpcity-neo](https://github.com/larpcity/larpcity-neo), with git.larpcity.xyz as fallback |
+| **Clancy** | NVIDIA and AMD | Port with its own launcher (graphics, controls and game folder are set there). | [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp) |
+| **VODKA** | NVIDIA RTX | Larp fork by skuza tuned for frame rate and VRAM, with its own launcher. | [skuza-oss/vodka](https://github.com/skuza-oss/vodka), with git.gtahub.st as fallback |
+| **MiniXS** | NVIDIA and AMD | Larp-based runtime by Androtim tuned for low RAM and VRAM use. Settings in the in-game F1 and F10 menus. | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) |
+
+Missing one? [Request it](https://github.com/glkmax/Ignite/issues/new?template=provider-request.yml) or
+[add it yourself](CONTRIBUTING.md).
 
 ## Install
 
@@ -91,10 +109,12 @@ The full reference, including how to write the setup and play scripts, is in [do
 
 ### Self-update
 
-About 8 seconds after opening (and every 6 hours), Ignite checks this repository's releases. When there's
+As soon as it opens (and every 6 hours after that), Ignite checks this repository's releases. When there's
 a newer **stable** release with `IgniteLauncher-*-win-x64.zip`, it downloads it to `data\update`, checks
-its SHA-256, extracts it and shows **Restart to update**. On restart (or a normal close), a small
-PowerShell script waits for Ignite to exit, copies the new files over its folder and opens the new version.
+its SHA-256 and extracts it. On startup it then restarts on its own into the new version, unless the game
+is downloading or installing, a port is installing, or the window is minimized (you're playing): then it
+shows **Restart to update** and applies the update when you restart or close Ignite. A small PowerShell
+script waits for Ignite to exit, copies the new files over its folder and opens the new version.
 The `data` folder isn't in the package, so nothing of yours is touched. How to publish a version:
 [PUBLICAR-VERSAO.md](PUBLICAR-VERSAO.md).
 
