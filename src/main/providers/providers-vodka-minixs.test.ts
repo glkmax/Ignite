@@ -87,6 +87,9 @@ describe('provider MiniXS (providers.json real)', () => {
       ['nv-profile', 'nvidia', true]
     ])
     expect(minixs.setup[3]).toMatchObject({ admin: true, once: true })
+    // sem --dir, o DLSS e o FSR iriam para %LOCALAPPDATA%\victory e ficariam lá ao remover o port
+    expect(minixs.setup[1].args).toEqual(['get-dlss', '--dir', '{port}\\dlss'])
+    expect(minixs.setup[2].args).toEqual(['get-fsr', '--dir', '{port}\\fsr'])
   })
   it('joga direto em Series X ou S, com saves e cache na pasta do port', () => {
     const [x, s] = minixs.play.map((a) => expandAction(a, { ...ctx, port: 'D:\\Ports\\minixs' }))

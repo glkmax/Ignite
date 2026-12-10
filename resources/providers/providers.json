@@ -280,7 +280,9 @@
         {
           "run": "{port}/MiniXS.exe",
           "args": [
-            "get-dlss"
+            "get-dlss",
+            "--dir",
+            "{port}\\dlss"
           ],
           "gpu": "nvidia",
           "optional": true
@@ -288,7 +290,9 @@
         {
           "run": "{port}/MiniXS.exe",
           "args": [
-            "get-fsr"
+            "get-fsr",
+            "--dir",
+            "{port}\\fsr"
           ],
           "gpu": "amd",
           "optional": true
