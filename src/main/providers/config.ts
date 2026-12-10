@@ -81,7 +81,10 @@ export interface ProviderConfig {
   updateAsset: string | null
   /** arquivos/pastas que uma atualização nunca sobrescreve se já existirem (saves, configurações) */
   preserve: string[]
-  /** pasta dos saves, dentro da pasta do port (começa com {port}); null = não declarada */
+  /**
+   * pasta dos saves: dentro da pasta do port ({port}/…) ou a que o port usa no AppData do Windows
+   * ({appdata}/… ou {localappdata}/…, com pelo menos duas pastas abaixo); null = não declarada
+   */
   saves: string | null
   /** roda em ordem depois de cada instalação/atualização (vazio = nada) */
   setup: ProviderAction[]
@@ -100,6 +103,10 @@ export interface TokenContext {
   port: string
   /** pasta dos ports */
   ports: string
+  /** %APPDATA% (AppData\Roaming) */
+  appdata: string
+  /** %LOCALAPPDATA% (AppData\Local) */
+  localappdata: string
 }
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
@@ -245,12 +252,21 @@ function parsePreserve(v: unknown, where: string): string[] {
   return (v as string[]).map((x) => x.trim().replaceAll('\\', '/').replace(/^\.?\/+|\/+$/g, ''))
 }
 
-/** Pasta de saves: sempre dentro da pasta do port (trazer saves apaga o conteúdo dela). */
+/**
+ * Pasta de saves: dentro da pasta do port, ou a pasta própria do port no AppData (onde ele grava fora do
+ * launcher). Trazer saves apaga o conteúdo dela, então nunca a raiz do AppData nem uma pasta de primeiro nível.
+ */
+export const SAVES_ROOTS = ['port', 'appdata', 'localappdata'] as const
+
 function parseSaves(v: unknown, where: string): string | null {
   const s = str(v, where, false)
   if (s === null) return null
   const norm = s.trim().replaceAll('\\', '/').replace(/\/+$/, '')
-  if (!/^\{port\}\/[^{}]+$/.test(norm) || norm.split('/').includes('..')) fail(where, t().portsConfig.config.savesInsidePort)
+  const m = /^\{([a-z]+)\}\/([^{}]+)$/.exec(norm)
+  const parts = m ? m[2].split('/') : []
+  const ok =
+    m && (SAVES_ROOTS as readonly string[]).includes(m[1]) && !parts.includes('..') && !parts.includes('') && (m[1] === 'port' || parts.length >= 2)
+  if (!ok) fail(where, t().portsConfig.config.savesInsidePort)
   return norm
 }
 

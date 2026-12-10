@@ -5,6 +5,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { mkdir, readFile, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { app } from 'electron'
 import type { ProviderInfo, ProvidersState, ProviderTask, ReleaseNote, SaveCopy, SaveFrom, SaveReason, SavesOverview, SaveSource } from '../../shared/ipc'
@@ -483,7 +484,7 @@ export class ProviderManager {
   }
 
   private env(c: ProviderConfig, tag: string): { ctx: TokenContext; env: Record<string, string> } {
-    const ctx: TokenContext = { game: this.hooks.gameDir(), exe: this.hooks.gameExe(), port: this.portDir(c.id), ports: this.portsDir }
+    const ctx: TokenContext = { game: this.hooks.gameDir(), exe: this.hooks.gameExe(), port: this.portDir(c.id), ports: this.portsDir, ...windowsFolders() }
     return {
       ctx,
       env: {
@@ -517,11 +518,14 @@ export class ProviderManager {
 
   // ---------- saves ----------
 
-  /** Pasta de saves do port; null se o providers.json não declara. Sempre dentro da pasta do port. */
+  /** Pasta de saves do port; null se o providers.json não declara. Dentro da pasta do port ou do AppData. */
   private savesDir(c: ProviderConfig): string | null {
     if (!c.saves) return null
-    const dir = resolve(expandTokens(c.saves, this.env(c, '').ctx))
-    if (!isInside(dir, this.portDir(c.id))) throw new Error(t().portsMain.savesDirOutsidePort(c.name))
+    const ctx = this.env(c, '').ctx
+    const dir = resolve(expandTokens(c.saves, ctx))
+    // a raiz é a do marcador com que o caminho começa (o parse só aceita {port}, {appdata} e {localappdata})
+    const root = resolve(ctx[/^\{([a-z]+)\}/.exec(c.saves)![1] as keyof TokenContext])
+    if (!isInside(dir, root) || dir === root) throw new Error(t().portsMain.savesDirOutsidePort(c.name))
     return dir
   }
 
@@ -551,7 +555,7 @@ export class ProviderManager {
       if (s) others.push({ portId: o.id, portName: o.name, tag: inst!.tag, ...s })
     }
     return {
-      path: dir ? displayPath(dir, this.portDir(id)) : null,
+      path: dir ? displayPath(dir, this.portDir(id), { LOCALAPPDATA: windowsFolders().localappdata, APPDATA: windowsFolders().appdata }) : null,
       current: dir && this.installedOf(id) ? await summarize(dir) : null,
       others,
       copies: await this.saves.list()
@@ -603,7 +607,7 @@ export class ProviderManager {
    * Usa os caminhos que o providers.json declara (data/7952987A/saves).
    */
   async findSavesIn(folder: string): Promise<string | null> {
-    const rels = [...new Set(this.configs.map((c) => c.saves?.replace(/^\{port\}\//, '')).filter((x): x is string => !!x))]
+    const rels = [...new Set(this.configs.map((c) => c.saves?.replace(/^\{[a-z]+\}\//, '')).filter((x): x is string => !!x))]
     for (const rel of rels) {
       const parts = rel.split('/')
       const tail = resolve(folder).split(sep).map((x) => x.toLowerCase())
@@ -872,5 +876,13 @@ export class ProviderManager {
       throw err
     }
     this.emit(true)
+  }
+}
+
+/** Pastas do usuário no Windows ({appdata}, {localappdata}); as variáveis de ambiente valem (testes trocam). */
+function windowsFolders(): { appdata: string; localappdata: string } {
+  return {
+    appdata: process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'),
+    localappdata: process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local')
   }
 }

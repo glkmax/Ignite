@@ -47,7 +47,7 @@ describe('provider Clancy (providers.json real)', () => {
 })
 
 describe('game_dir no launcher.ini', () => {
-  const ctx = { game: 'D:\GTA6\Jogo', exe: 'D:\GTA6\Jogo\g.exe', port: 'C:\ports\clancy', ports: 'C:\ports' }
+  const ctx = { game: 'D:\GTA6\Jogo', exe: 'D:\GTA6\Jogo\g.exe', port: 'C:\ports\clancy', ports: 'C:\ports', appdata: 'C:\\Users\\eu\\AppData\\Roaming', localappdata: 'C:\\Users\\eu\\AppData\\Local' }
   it('antes de jogar, aponta o launcher do Clancy para a pasta do jogo', () => {
     expect(clancy.beforePlay.map((a) => expandAction(a, ctx).ini)).toEqual([{ format: 'ini', file: 'C:\ports\clancy/launcher.ini', set: { game_dir: 'D:\GTA6\Jogo' } }])
   })

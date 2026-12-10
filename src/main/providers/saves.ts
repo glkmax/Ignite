@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { SaveCopy, SaveReason, SaveSummary } from '../../shared/ipc'
 import { t } from '../../shared/i18n'
 
@@ -153,6 +153,13 @@ export class SaveStore {
 }
 
 /** Caminho da pasta de saves para mostrar: relativo à pasta do port. */
-export function displayPath(savesDir: string, portDir: string): string {
-  return relative(portDir, savesDir) || '.'
+/** Caminho para mostrar: relativo à pasta do port, ou com %APPDATA% / %LOCALAPPDATA% no lugar do começo. */
+export function displayPath(savesDir: string, portDir: string, roots: Record<string, string> = {}): string {
+  const rel = relative(portDir, savesDir)
+  if (!rel.startsWith('..') && !isAbsolute(rel)) return rel || '.'
+  for (const [name, root] of Object.entries(roots)) {
+    const r = relative(root, savesDir)
+    if (r && !r.startsWith('..') && !isAbsolute(r)) return `%${name}%\\${r}`
+  }
+  return savesDir
 }

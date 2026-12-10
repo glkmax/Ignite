@@ -26,7 +26,8 @@ export const en = {
     trueOrFalse: 'must be true or false',
     gpuValue: 'use "nvidia" or "amd"',
     pathList: 'must be a list of paths (text)',
-    savesInsidePort: 'must be a folder inside the port, starting with {port}/ (e.g. "{port}/data/saves")',
+    savesInsidePort:
+      'must be a folder inside the port ("{port}/data/saves") or the port\'s own folder in AppData, at least two levels down ("{localappdata}/my-port/saves")',
     idFormat: 'use only lowercase letters, numbers and hyphens (e.g. "provider-1")',
     idRepeated: (id: string) => `"${id}" is used more than once`,
     repoCount: 'use one repository or a list of 1 to 5',
@@ -114,7 +115,8 @@ export const ptBR: typeof en = {
     trueOrFalse: 'precisa ser true ou false',
     gpuValue: 'use "nvidia" ou "amd"',
     pathList: 'precisa ser lista de caminhos (texto)',
-    savesInsidePort: 'precisa ser uma pasta dentro do port, começando com {port}/ (ex.: "{port}/data/saves")',
+    savesInsidePort:
+      'precisa ser uma pasta dentro do port ("{port}/data/saves") ou a pasta do port no AppData, com pelo menos dois níveis ("{localappdata}/meu-port/saves")',
     idFormat: 'use só letras minúsculas, números e hífen (ex.: "provider-1")',
     idRepeated: (id: string) => `"${id}" repetido`,
     repoCount: 'use um repositório ou uma lista de 1 a 5',

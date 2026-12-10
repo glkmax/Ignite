@@ -12,7 +12,7 @@ export const en = {
   providerDirOutside: 'Provider folder is outside the ports folder.',
 
   // saves
-  savesDirOutsidePort: (name: string) => `The saves folder for ${name} must be inside the port folder.`,
+  savesDirOutsidePort: (name: string) => `The saves folder for ${name} must be inside the port folder or the port's own AppData folder.`,
   noSavesDir: (name: string) => `${name} doesn't declare a saves folder in providers.json.`,
   installFirst: (name: string) => `Install ${name} first.`,
   installBeforeRestore: (name: string) => `Install ${name} before bringing in saves.`,
@@ -67,7 +67,7 @@ export const ptBR: typeof en = {
   pickOutsideGame: 'Escolha uma pasta fora da pasta do jogo.',
   providerDirOutside: 'Pasta do provider fora da pasta dos ports.',
 
-  savesDirOutsidePort: (name: string) => `A pasta de saves de ${name} precisa ficar dentro da pasta do port.`,
+  savesDirOutsidePort: (name: string) => `A pasta de saves de ${name} precisa ficar dentro da pasta do port ou na pasta do port no AppData.`,
   noSavesDir: (name: string) => `${name} não declara a pasta de saves no providers.json.`,
   installFirst: (name: string) => `Instale ${name} antes.`,
   installBeforeRestore: (name: string) => `Instale ${name} antes de trazer saves.`,

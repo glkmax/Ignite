@@ -28,7 +28,7 @@ Pode editar com o launcher aberto: ele recarrega sozinho.
 | `asset` | não | arquivo da release na **primeira** instalação; curinga `*` e `?`. Padrão `"*.zip"`. Aceita .zip, .7z e .tar.gz; outro arquivo (ex.: um `MiniXS.exe` solto) é copiado para a pasta do port como está, com o nome da release. Pacotes de outro sistema (`linux`, `macos`, `mac`, `osx` ou `darwin` no nome, entre `-`, `_` ou `.`) nunca entram, a menos que o curinga peça: `"Clancy-*.zip"` ignora `Clancy-1.7.0-linux.zip`, e uma release que só tem ele nem aparece na lista |
 | `updateAsset` | não | arquivo usado quando o provider **já está instalado** (ex.: o `...-UPDATE.zip`). Sem ele, usa sempre `asset` |
 | `preserve` | não | lista de arquivos/pastas que uma atualização nunca sobrescreve se já existirem (saves, configurações). Ex.: `["data", "options.ini"]` |
-| `saves` | não | pasta dos saves, dentro da pasta do port (começa com `{port}/`). Liga a aba **Saves** da ficha: abrir a pasta, guardar cópia, trazer saves de outro port ou de uma cópia. O launcher guarda uma cópia sozinho antes de atualizar, voltar versão, remover ou trazer saves. Ex.: `"{port}/data/7952987A/saves"` |
+| `saves` | não | pasta onde o port grava os saves de verdade: dentro da pasta do port (`"{port}/data/7952987A/saves"`) ou, se o port grava no AppData, a pasta dele lá, com pelo menos dois níveis (`"{localappdata}/victory/data/7952987A/saves"`). Use a mesma que o port usa sozinho, para o jogador achar os saves que já tem. Liga a aba **Saves** da ficha: abrir a pasta, guardar cópia, trazer saves de outro port ou de uma cópia. O launcher guarda uma cópia sozinho antes de atualizar, voltar versão, remover ou trazer saves. Ex.: `"{port}/data/7952987A/saves"` |
 | `setup` | não | ação (ou lista, em ordem) que roda depois de cada instalação/atualização; precisa terminar com código 0 |
 | `beforePlay` | não | ação (ou lista) que roda e termina **antes de cada Jogar**, ex.: reapontar a pasta do jogo. Se falhar, não abre o jogo |
 | `play` | sim | ação que abre o jogo. Com **lista**, cada item vira um botão (cada um precisa de `label`) |
@@ -87,7 +87,7 @@ Forma curta: só o caminho, `"play": "{port}\\jogar.bat"`. Forma completa:
 
 Tudo que `setup` e `play` rodam usa `/` nos caminhos sem problema (`{port}/bin/x.ps1`).
 
-Marcadores (valem em `run`, `args`, `cwd` e `env`):
+Marcadores (valem em `run`, `args`, `cwd`, `env`, `ini`/`json`/`set` e `saves`):
 
 | Marcador | Vira |
 |---|---|
@@ -95,6 +95,8 @@ Marcadores (valem em `run`, `args`, `cwd` e `env`):
 | `{exe}` | caminho do `game_scarlett_master.exe` |
 | `{port}` | pasta deste provider (`<pasta dos ports>\<id>`) |
 | `{ports}` | pasta dos ports |
+| `{appdata}` | `%APPDATA%` (`AppData\Roaming`) |
+| `{localappdata}` | `%LOCALAPPDATA%` (`AppData\Local`) |
 
 Os scripts também recebem as variáveis `LAUNCHER_GAME_DIR`, `LAUNCHER_GAME_EXE`, `LAUNCHER_PORT_DIR`,
 `LAUNCHER_PORTS_DIR`, `LAUNCHER_PORT_ID` e `LAUNCHER_PORT_VERSION` (tag instalada).

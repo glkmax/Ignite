@@ -26,7 +26,7 @@ describe('parseProvidersConfig', () => {
 })
 
 describe('marcadores e curinga', () => {
-  const ctx = { game: 'C:\\Jogo', exe: 'C:\\Jogo\\g.exe', port: 'C:\\ports\\p-1', ports: 'C:\\ports' }
+  const ctx = { game: 'C:\\Jogo', exe: 'C:\\Jogo\\g.exe', port: 'C:\\ports\\p-1', ports: 'C:\\ports', appdata: 'C:\\Users\\eu\\AppData\\Roaming', localappdata: 'C:\\Users\\eu\\AppData\\Local' }
   it('expande {game} {exe} {port} {ports}', () => {
     expect(expandTokens('{port}\\run.bat', ctx)).toBe('C:\\ports\\p-1\\run.bat')
     const base = { label: '', admin: false, optional: false, once: false, gpu: null, ini: null, clancy: null }

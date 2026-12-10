@@ -215,14 +215,14 @@
         "mods",
         "ultrawide"
       ],
-      "saves": "{port}/data/7952987A/saves",
+      "saves": "{appdata}/app.skuza.vodka/data/7952987A/saves",
       "setup": [
         {
           "json": "{port}\\launcher-config.json",
           "set": {
             "paths.gameDir": "{game}",
             "paths.larpExe": "{port}\\vodka.exe",
-            "paths.dataDir": "{port}\\data",
+            "paths.dataDir": "{appdata}\\app.skuza.vodka\\data",
             "paths.cacheDir": "{port}\\cache"
           }
         }
@@ -232,7 +232,7 @@
         "set": {
           "paths.gameDir": "{game}",
           "paths.larpExe": "{port}\\vodka.exe",
-          "paths.dataDir": "{port}\\data",
+          "paths.dataDir": "{appdata}\\app.skuza.vodka\\data",
           "paths.cacheDir": "{port}\\cache"
         }
       },
@@ -269,7 +269,7 @@
         "cache",
         "logs"
       ],
-      "saves": "{port}/data/7952987A/saves",
+      "saves": "{localappdata}/victory/data/7952987A/saves",
       "setup": [
         {
           "run": "{port}/MiniXS.exe",
@@ -321,7 +321,6 @@
             "{exe}"
           ],
           "env": {
-            "LARP_DATA_DIR": "{port}\\data",
             "LARP_CACHE_DIR": "{port}\\cache"
           },
           "console": true
@@ -335,7 +334,6 @@
             "--series-s"
           ],
           "env": {
-            "LARP_DATA_DIR": "{port}\\data",
             "LARP_CACHE_DIR": "{port}\\cache"
           },
           "console": true

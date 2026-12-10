@@ -5,12 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { expandAction, matchAsset, parseProvidersConfig } from './config'
 import { extractInto, isArchiveName } from './extract'
 import { setIniKeys, setJsonText } from './ini'
+import { displayPath } from './saves'
 
 // o providers.json que vai no launcher, não um exemplo
 const real = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
 const vodka = real.find((p) => p.id === 'vodka')!
 const minixs = real.find((p) => p.id === 'minixs')!
-const ctx = { game: 'D:\\Jogos\\GTA VI', exe: 'D:\\Jogos\\GTA VI\\game_scarlett_master.exe', port: 'D:\\Ports\\vodka', ports: 'D:\\Ports' }
+const ctx = { game: 'D:\\Jogos\\GTA VI', exe: 'D:\\Jogos\\GTA VI\\game_scarlett_master.exe', port: 'D:\\Ports\\vodka', ports: 'D:\\Ports', appdata: 'C:\\Users\\eu\\AppData\\Roaming', localappdata: 'C:\\Users\\eu\\AppData\\Local' }
 
 describe('passo json (setup/beforePlay)', () => {
   const ok = (extra: Record<string, unknown>): string =>
@@ -59,7 +60,7 @@ describe('provider VODKA (providers.json real)', () => {
       paths: {
         gameDir: 'D:\\Jogos\\GTA VI',
         larpExe: 'D:\\Ports\\vodka\\vodka.exe',
-        dataDir: 'D:\\Ports\\vodka\\data',
+        dataDir: 'C:\\Users\\eu\\AppData\\Roaming\\app.skuza.vodka\\data',
         cacheDir: 'D:\\Ports\\vodka\\cache',
         bindings: ''
       },
@@ -69,7 +70,8 @@ describe('provider VODKA (providers.json real)', () => {
   })
   it('atualizar mantém configuração, saves, cache e runtimes baixados', () => {
     for (const k of ['launcher-config.json', 'data', 'cache', 'D3D12', 'dlss', 'streamline', 'mfg', 'fsr']) expect(vodka.preserve).toContain(k)
-    expect(vodka.saves).toBe('{port}/data/7952987A/saves')
+    // saves na pasta do launcher do VODKA fora do modo portátil (%APPDATA%\app.skuza.vodka): os mesmos de quem já jogava nele
+    expect(vodka.saves).toBe('{appdata}/app.skuza.vodka/data/7952987A/saves')
   })
 })
 
@@ -91,13 +93,14 @@ describe('provider MiniXS (providers.json real)', () => {
     expect(minixs.setup[1].args).toEqual(['get-dlss', '--dir', '{port}\\dlss'])
     expect(minixs.setup[2].args).toEqual(['get-fsr', '--dir', '{port}\\fsr'])
   })
-  it('joga direto em Series X ou S, com saves e cache na pasta do port', () => {
+  it('joga direto em Series X ou S; saves na pasta padrão do MiniXS, cache na do port', () => {
     const [x, s] = minixs.play.map((a) => expandAction(a, { ...ctx, port: 'D:\\Ports\\minixs' }))
     expect([x.label, s.label]).toEqual(['Series X', 'Series S'])
     expect(x.args).toEqual(['play', 'D:\\Jogos\\GTA VI\\game_scarlett_master.exe'])
     expect(s.args).toEqual(['play', 'D:\\Jogos\\GTA VI\\game_scarlett_master.exe', '--series-s'])
-    expect(x.env).toEqual({ LARP_DATA_DIR: 'D:\\Ports\\minixs\\data', LARP_CACHE_DIR: 'D:\\Ports\\minixs\\cache' })
-    expect(minixs.saves).toBe('{port}/data/7952987A/saves')
+    // sem LARP_DATA_DIR, o MiniXS grava em %LOCALAPPDATA%\victory\data, como o MiniXS-Launcher
+    expect(x.env).toEqual({ LARP_CACHE_DIR: 'D:\\Ports\\minixs\\cache' })
+    expect(minixs.saves).toBe('{localappdata}/victory/data/7952987A/saves')
   })
 })
 
@@ -118,5 +121,23 @@ describe('release com arquivo solto (sem zip)', () => {
     expect(readFileSync(join(port, 'MiniXS.exe'), 'utf8')).toBe('v2.1.1')
     expect(readFileSync(join(port, 'D3D12', 'D3D12Core.dll'), 'utf8')).toBe('sdk')
     expect(existsSync(join(root, 'staging'))).toBe(false)
+  })
+})
+
+describe('pasta de saves no AppData', () => {
+  const ok = (saves: string): string => JSON.stringify({ providers: [{ id: 'p', name: 'P', repo: 'dono/repo', play: 'a.exe', saves }] })
+  it('aceita {port}/…, {appdata}/x/… e {localappdata}/x/…', () => {
+    expect(parseProvidersConfig(ok('{localappdata}\\victory\\data\\saves'))[0].saves).toBe('{localappdata}/victory/data/saves')
+    expect(parseProvidersConfig(ok('{appdata}/app/saves'))[0].saves).toBe('{appdata}/app/saves')
+    expect(parseProvidersConfig(ok('{port}/saves'))[0].saves).toBe('{port}/saves')
+  })
+  it('recusa a raiz do AppData, um nível só, "..", outros marcadores e caminhos absolutos', () => {
+    for (const bad of ['{appdata}', '{localappdata}/victory', '{appdata}/a/../../x', '{game}/saves', 'C:/saves', '{ports}/a/b'])
+      expect(() => parseProvidersConfig(ok(bad)), bad).toThrow(/saves/)
+  })
+  it('mostra o caminho com %LOCALAPPDATA%, ou relativo ao port', () => {
+    const roots = { LOCALAPPDATA: 'C:\\Users\\eu\\AppData\\Local', APPDATA: 'C:\\Users\\eu\\AppData\\Roaming' }
+    expect(displayPath('C:\\Users\\eu\\AppData\\Local\\victory\\data\\7952987A\\saves', 'D:\\Ports\\minixs', roots)).toBe('%LOCALAPPDATA%\\victory\\data\\7952987A\\saves')
+    expect(displayPath('D:\\Ports\\p\\data\\saves', 'D:\\Ports\\p', roots)).toBe('data\\saves')
   })
 })

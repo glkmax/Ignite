@@ -44,7 +44,7 @@ The ports folder is asked on the first install (default: `ports` next to the lau
 | `asset` | no | Release file for a **fresh install**. Wildcards `*` and `?`. Default `"*.zip"`. Accepts .zip, .7z and .tar.gz; any other file (for example a lone `MiniXS.exe`) is copied into the port folder as it is, under its release name. Packages for other systems (`linux`, `macos`, `mac`, `osx` or `darwin` as a separate word in the name) are always skipped unless the pattern asks for them. |
 | `updateAsset` | no | Release file used when the port **is already installed** (for example a smaller `...-UPDATE.zip`). Without it, `asset` is used every time. |
 | `preserve` | no | Files or folders an update never overwrites if they already exist (settings, saves, caches). Example: `["data", "options.ini"]`. |
-| `saves` | no | Saves folder inside the port folder, starting with `{port}/`. Enables the Saves tab. Example: `"{port}/data/7952987A/saves"`. |
+| `saves` | no | The folder where the port really keeps its saves. Enables the Saves tab. Either inside the port folder (`"{port}/data/7952987A/saves"`) or, for a port that keeps them in AppData, its own folder there, at least two levels down (`"{localappdata}/victory/data/7952987A/saves"`). Use the folder the port uses on its own, so players find the saves they already have. |
 | `setup` | no | Action, or list of actions run in order, after every install and update. Each one must exit with code 0. |
 | `beforePlay` | no | Action, or list, run and **waited for** before every Play (for example to point the port at the game folder). If one fails, the game doesn't start. |
 | `play` | yes | Action that starts the game. A **list** makes one button per item, and each item needs a `label`. |
@@ -118,6 +118,8 @@ Valid in `run`, `args`, `cwd`, `env`, `ini`/`json` and `set` values. An unknown 
 | `{exe}` | full path of `game_scarlett_master.exe` |
 | `{port}` | this provider's folder (`<ports folder>\<id>`) |
 | `{ports}` | ports folder |
+| `{appdata}` | `%APPDATA%` (`AppData\Roaming`) |
+| `{localappdata}` | `%LOCALAPPDATA%` (`AppData\Local`) |
 
 ### Environment variables
 
