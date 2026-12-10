@@ -26,6 +26,8 @@ export const en = {
     trueOrFalse: 'must be true or false',
     gpuValue: 'use "nvidia" or "amd"',
     pathList: 'must be a list of paths (text)',
+    savesWithNeedsSaves: 'needs "saves"',
+    savesWithName: (name: string) => `"${name}" must be the name of a folder next to the saves folder (no slashes)`,
     savesInsidePort:
       'must be a folder inside the port ("{port}/data/saves") or the port\'s own folder in AppData, at least two levels down ("{localappdata}/my-port/saves")',
     idFormat: 'use only lowercase letters, numbers and hyphens (e.g. "provider-1")',
@@ -115,6 +117,8 @@ export const ptBR: typeof en = {
     trueOrFalse: 'precisa ser true ou false',
     gpuValue: 'use "nvidia" ou "amd"',
     pathList: 'precisa ser lista de caminhos (texto)',
+    savesWithNeedsSaves: 'precisa de "saves"',
+    savesWithName: (name: string) => `"${name}" precisa ser o nome de uma pasta ao lado da de saves (sem barras)`,
     savesInsidePort:
       'precisa ser uma pasta dentro do port ("{port}/data/saves") ou a pasta do port no AppData, com pelo menos dois níveis ("{localappdata}/meu-port/saves")',
     idFormat: 'use só letras minúsculas, números e hífen (ex.: "provider-1")',

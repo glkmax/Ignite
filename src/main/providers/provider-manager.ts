@@ -566,7 +566,7 @@ export class ProviderManager {
   private async snapshot(c: ProviderConfig, reason: SaveReason, note: string): Promise<SaveCopy | null> {
     const dir = this.savesDir(c)
     if (!dir) return null
-    return this.saves.create(dir, { portId: c.id, portName: c.name, tag: this.installedOf(c.id)?.tag ?? null, reason, note })
+    return this.saves.create(dir, { portId: c.id, portName: c.name, tag: this.installedOf(c.id)?.tag ?? null, reason, note }, Date.now(), c.savesWith)
   }
 
   async backupSaves(id: string): Promise<SaveCopy> {
@@ -650,6 +650,13 @@ export class ProviderManager {
       guardada = await this.snapshot(c, 'restore', t().portsMain.noteBeforeRestore(label))
       await mkdir(dirname(dir), { recursive: true })
       await replaceDir(src, dir)
+      // pastas que fazem parte do save (ex.: storage do MiniXS) vêm da vizinha de `src`: num port, numa
+      // pasta escolhida e numa cópia (<cópia>/saves e <cópia>/storage) ficam lado a lado. Se a origem não
+      // tem a pasta, a do port fica como está (a cópia de antes já guardou as duas).
+      for (const name of c.savesWith) {
+        const from = join(dirname(src), name)
+        if (existsSync(from)) await replaceDir(from, join(dirname(dir), name))
+      }
     } catch (err) {
       const msg = t().portsMain.restoreFailed((err as Error).message)
       this.errors.set(id, msg)

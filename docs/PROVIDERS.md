@@ -45,6 +45,7 @@ The ports folder is asked on the first install (default: `ports` next to the lau
 | `updateAsset` | no | Release file used when the port **is already installed** (for example a smaller `...-UPDATE.zip`). Without it, `asset` is used every time. |
 | `preserve` | no | Files or folders an update never overwrites if they already exist (settings, saves, caches). Example: `["data", "options.ini"]`. |
 | `saves` | no | The folder where the port really keeps its saves. Enables the Saves tab. Either inside the port folder (`"{port}/data/7952987A/saves"`) or, for a port that keeps them in AppData, its own folder there, at least two levels down (`"{localappdata}/victory/data/7952987A/saves"`). Use the folder the port uses on its own, so players find the saves they already have. |
+| `savesWith` | no | Folders next to the saves folder that belong to the save and travel with it in backups and imports. Folder names only. Example for MiniXS, which needs `saves\` and `storage\` together: `["storage"]`. If the source of an import doesn't have one of them, the port's own stays as it is. |
 | `setup` | no | Action, or list of actions run in order, after every install and update. Each one must exit with code 0. |
 | `beforePlay` | no | Action, or list, run and **waited for** before every Play (for example to point the port at the game folder). If one fails, the game doesn't start. |
 | `play` | yes | Action that starts the game. A **list** makes one button per item, and each item needs a `label`. |

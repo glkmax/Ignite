@@ -29,6 +29,7 @@ Pode editar com o launcher aberto: ele recarrega sozinho.
 | `updateAsset` | não | arquivo usado quando o provider **já está instalado** (ex.: o `...-UPDATE.zip`). Sem ele, usa sempre `asset` |
 | `preserve` | não | lista de arquivos/pastas que uma atualização nunca sobrescreve se já existirem (saves, configurações). Ex.: `["data", "options.ini"]` |
 | `saves` | não | pasta onde o port grava os saves de verdade: dentro da pasta do port (`"{port}/data/7952987A/saves"`) ou, se o port grava no AppData, a pasta dele lá, com pelo menos dois níveis (`"{localappdata}/victory/data/7952987A/saves"`). Use a mesma que o port usa sozinho, para o jogador achar os saves que já tem. Liga a aba **Saves** da ficha: abrir a pasta, guardar cópia, trazer saves de outro port ou de uma cópia. O launcher guarda uma cópia sozinho antes de atualizar, voltar versão, remover ou trazer saves. Ex.: `"{port}/data/7952987A/saves"` |
+| `savesWith` | não | pastas ao lado da de saves que fazem parte do save e vão junto nas cópias e ao trazer saves. Só nomes de pasta. Ex. do MiniXS, que precisa de `saves\` e `storage\` juntas: `["storage"]`. Se a origem não tem uma delas, a do port fica como está |
 | `setup` | não | ação (ou lista, em ordem) que roda depois de cada instalação/atualização; precisa terminar com código 0 |
 | `beforePlay` | não | ação (ou lista) que roda e termina **antes de cada Jogar**, ex.: reapontar a pasta do jogo. Se falhar, não abre o jogo |
 | `play` | sim | ação que abre o jogo. Com **lista**, cada item vira um botão (cada um precisa de `label`) |

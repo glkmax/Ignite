@@ -270,6 +270,9 @@
         "logs"
       ],
       "saves": "{localappdata}/victory/data/7952987A/saves",
+      "savesWith": [
+        "storage"
+      ],
       "setup": [
         {
           "run": "{port}/MiniXS.exe",

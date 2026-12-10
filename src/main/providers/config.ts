@@ -86,6 +86,11 @@ export interface ProviderConfig {
    * ({appdata}/… ou {localappdata}/…, com pelo menos duas pastas abaixo); null = não declarada
    */
   saves: string | null
+  /**
+   * pastas ao lado da de saves que fazem parte do save e andam junto dela em cópias e ao trazer saves
+   * (ex.: "storage" no MiniXS: saves\ e storage\ juntos em <TitleId>\). Só nomes de pasta.
+   */
+  savesWith: string[]
   /** roda em ordem depois de cada instalação/atualização (vazio = nada) */
   setup: ProviderAction[]
   /** roda em ordem, esperando terminar, toda vez antes de Jogar (ex.: reapontar a pasta do jogo) */
@@ -270,6 +275,21 @@ function parseSaves(v: unknown, where: string): string | null {
   return norm
 }
 
+/** Nomes de pasta vizinhas da de saves (sem barras); a de saves e o arquivo da cópia não valem. */
+function parseSavesWith(v: unknown, saves: unknown, where: string): string[] {
+  if (v === undefined) return []
+  const m = t().portsConfig.config
+  if (saves === undefined) fail(where, m.savesWithNeedsSaves)
+  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) fail(where, m.textList)
+  const savesName = String(saves).replaceAll('\\', '/').replace(/\/+$/, '').split('/').pop()!.toLowerCase()
+  const names = (v as string[]).map((x) => x.trim())
+  for (const n of names) {
+    if (!/^[A-Za-z0-9 ._-]+$/.test(n) || n === '.' || n === '..' || [savesName, 'saves', 'copia.json'].includes(n.toLowerCase()))
+      fail(where, m.savesWithName(n))
+  }
+  return [...new Set(names)]
+}
+
 /** Curinga simples (* e ?) contra o nome do arquivo, sem diferenciar maiúsculas. */
 export function matchAsset(pattern: string, name: string): boolean {
   const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
@@ -322,6 +342,7 @@ export function parseProvidersConfig(text: string): ProviderConfig[] {
       updateAsset: str(o.updateAsset, `${w}.updateAsset`, false),
       preserve: parsePreserve(o.preserve, `${w}.preserve`),
       saves: parseSaves(o.saves, `${w}.saves`),
+      savesWith: parseSavesWith(o.savesWith, o.saves, `${w}.savesWith`),
       setup: parseActions(o.setup, `${w}.setup`, false),
       beforePlay: parseActions(o.beforePlay, `${w}.beforePlay`, false),
       play: parseActions(o.play, `${w}.play`, true)

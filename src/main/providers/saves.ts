@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { SaveCopy, SaveReason, SaveSummary } from '../../shared/ipc'
 import { t } from '../../shared/i18n'
 
@@ -102,8 +102,11 @@ export class SaveStore {
     return this.root
   }
 
-  /** Guarda o conteúdo de `src`. Devolve null se não há saves (pasta vazia ou inexistente). */
-  async create(src: string, meta: Omit<Meta, 'createdAt'>, now = Date.now()): Promise<SaveCopy | null> {
+  /**
+   * Guarda o conteúdo de `src` (em <cópia>/saves) e das pastas `withDirs` ao lado dela (em <cópia>/<nome>,
+   * ao lado de saves, como no port). Devolve null se não há saves (pasta vazia ou inexistente).
+   */
+  async create(src: string, meta: Omit<Meta, 'createdAt'>, now = Date.now(), withDirs: string[] = []): Promise<SaveCopy | null> {
     const summary = await summarize(src)
     if (!summary) return null
     const name = `${stamp(now)}_${(meta.tag ?? 'sem-versao').replace(/[^0-9A-Za-z._-]/g, '-')}`.slice(0, 120)
@@ -112,6 +115,10 @@ export class SaveStore {
     await rm(dir, { recursive: true, force: true })
     await mkdir(dir, { recursive: true })
     await cp(src, join(dir, 'saves'), { recursive: true })
+    for (const name of withDirs) {
+      const from = join(dirname(src), name)
+      if (existsSync(from)) await cp(from, join(dir, name), { recursive: true })
+    }
     const full: Meta = { ...meta, createdAt: now }
     await writeFile(join(dir, 'copia.json'), JSON.stringify(full, null, 2))
     if (meta.reason !== 'manual') await this.prune(meta.portId)

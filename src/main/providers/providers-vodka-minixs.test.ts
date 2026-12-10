@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { expandAction, matchAsset, parseProvidersConfig } from './config'
 import { extractInto, isArchiveName } from './extract'
 import { setIniKeys, setJsonText } from './ini'
-import { displayPath } from './saves'
+import { displayPath, SaveStore } from './saves'
 
 // o providers.json que vai no launcher, não um exemplo
 const real = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
@@ -101,6 +101,8 @@ describe('provider MiniXS (providers.json real)', () => {
     // sem LARP_DATA_DIR, o MiniXS grava em %LOCALAPPDATA%\victory\data, como o MiniXS-Launcher
     expect(x.env).toEqual({ LARP_CACHE_DIR: 'D:\\Ports\\minixs\\cache' })
     expect(minixs.saves).toBe('{localappdata}/victory/data/7952987A/saves')
+    // a doc do MiniXS: saves\ e storage\ andam juntos, senão o save abre vazio ou o jogo trava
+    expect(minixs.savesWith).toEqual(['storage'])
   })
 })
 
@@ -139,5 +141,34 @@ describe('pasta de saves no AppData', () => {
     const roots = { LOCALAPPDATA: 'C:\\Users\\eu\\AppData\\Local', APPDATA: 'C:\\Users\\eu\\AppData\\Roaming' }
     expect(displayPath('C:\\Users\\eu\\AppData\\Local\\victory\\data\\7952987A\\saves', 'D:\\Ports\\minixs', roots)).toBe('%LOCALAPPDATA%\\victory\\data\\7952987A\\saves')
     expect(displayPath('D:\\Ports\\p\\data\\saves', 'D:\\Ports\\p', roots)).toBe('data\\saves')
+  })
+})
+
+describe('pastas que andam junto dos saves (savesWith)', () => {
+  const ok = (extra: Record<string, unknown>): string =>
+    JSON.stringify({ providers: [{ id: 'p', name: 'P', repo: 'dono/repo', play: 'a.exe', ...extra }] })
+  it('só nomes de pasta, e só com "saves"', () => {
+    expect(parseProvidersConfig(ok({ saves: '{port}/d/saves', savesWith: ['storage', 'storage'] }))[0].savesWith).toEqual(['storage'])
+    expect(parseProvidersConfig(ok({}))[0].savesWith).toEqual([])
+    expect(() => parseProvidersConfig(ok({ savesWith: ['storage'] }))).toThrow(/saves/)
+    for (const bad of ['a/b', '..', 'saves', 'copia.json', ''])
+      expect(() => parseProvidersConfig(ok({ saves: '{port}/d/saves', savesWith: [bad] })), bad).toThrow(/savesWith/)
+  })
+  it('a cópia guarda o storage ao lado dos saves', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'with-'))
+    const title = join(root, '7952987A')
+    mkdirSync(join(title, 'saves', 'slot'), { recursive: true })
+    mkdirSync(join(title, 'storage'), { recursive: true })
+    writeFileSync(join(title, 'saves', 'slot', 'a.bin'), 'save')
+    writeFileSync(join(title, 'storage', 'perfil.bin'), 'storage')
+    writeFileSync(join(title, 'settings.ini'), 'não vai')
+    const store = new SaveStore(join(root, 'copias'))
+    const copy = (await store.create(join(title, 'saves'), { portId: 'minixs', portName: 'MiniXS', tag: 'v2.1.1', reason: 'manual', note: '' }, 1, ['storage', 'nao-existe']))!
+    const files = store.filesOf(copy.key)
+    expect(readFileSync(join(files, 'slot', 'a.bin'), 'utf8')).toBe('save')
+    // ao lado de <cópia>/saves, como no port: trazer de volta acha o storage do mesmo jeito
+    expect(readFileSync(join(files, '..', 'storage', 'perfil.bin'), 'utf8')).toBe('storage')
+    expect(existsSync(join(files, '..', 'settings.ini'))).toBe(false)
+    expect(existsSync(join(files, '..', 'nao-existe'))).toBe(false)
   })
 })
