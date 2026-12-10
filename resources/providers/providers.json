@@ -169,7 +169,29 @@
           "game_dir": "{game}"
         }
       },
-      "play": "{port}/Clancy Launcher.exe"
+      "play": [
+        {
+          "label": {
+            "en": "Clancy Launcher",
+            "pt-BR": "Launcher do Clancy"
+          },
+          "run": "{port}/Clancy Launcher.exe"
+        },
+        {
+          "label": {
+            "en": "Play directly",
+            "pt-BR": "Jogar direto"
+          },
+          "run": "{port}/bin/clancy.exe",
+          "args": [
+            "run",
+            "{exe}",
+            "--execute"
+          ],
+          "cwd": "{port}",
+          "console": true
+        }
+      ]
     }
   ]
 }

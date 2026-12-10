@@ -121,3 +121,17 @@ describe('textos por idioma no providers.json (name, description, label)', () =>
     expect(pt.find((p) => p.id === 'clancy')?.description).toMatch(/^Port Clancy, com launcher próprio/)
   })
 })
+
+describe('Clancy no providers.json real', () => {
+  it('dois botões: o launcher do Clancy e jogar direto (clancy.exe run <exe> --execute)', async () => {
+    const { expandAction } = await import('./config')
+    const real = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
+    const clancy = real.find((p) => p.id === 'clancy')!
+    expect(clancy.play.map((a) => a.label)).toEqual(['Launcher do Clancy', 'Jogar direto'])
+    const ctx = { game: 'D:\\Jogo', exe: 'D:\\Jogo\\game_scarlett_master.exe', port: 'D:\\ports\\clancy', ports: 'D:\\ports' }
+    const direto = expandAction(clancy.play[1], ctx)
+    expect(direto.run.replaceAll('\\', '/')).toBe('D:/ports/clancy/bin/clancy.exe')
+    expect(direto.args).toEqual(['run', 'D:\\Jogo\\game_scarlett_master.exe', '--execute'])
+    expect(expandAction(clancy.play[0], ctx).run.replaceAll('\\', '/')).toBe('D:/ports/clancy/Clancy Launcher.exe')
+  })
+})
