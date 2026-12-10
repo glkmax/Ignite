@@ -2,6 +2,13 @@
 
 A portable Windows launcher that installs the game, manages its PC ports and keeps itself up to date.
 
+<h2 align="center">☕ <a href="https://buymeacoffee.com/ignite.vi">BUY ME A COFFEE</a></h2>
+
+<p align="center">
+  You can buy me a coffee to support and develop Ignite.<br>
+  Remember, Ignite is free and will always remain free!
+</p>
+
 > **Ignite does not host, store or share any game files.** Not in this repository, not in its releases,
 > not on any server of ours. Ignite is only an indexer and a download automator: it lists what's available
 > and automates the download and installation steps on the user's own PC, from sources the user provides.
@@ -148,13 +155,6 @@ src/renderer    React UI
 src/shared      types and texts (i18n) shared by both sides
 resources       aria2, providers.json and the game install plan
 ```
-
-<h2 align="center">☕ <a href="https://buymeacoffee.com/ignite.vi">BUY ME A COFFEE</a></h2>
-
-<p align="center">
-  You can buy me a coffee to support and develop Ignite.<br>
-  Remember, Ignite is free and will always remain free!
-</p>
 
 ## Disclaimer
 
