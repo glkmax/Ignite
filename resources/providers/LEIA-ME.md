@@ -1,6 +1,6 @@
 # Providers (ports)
 
-> English reference: [docs/PROVIDERS.md](../../docs/PROVIDERS.md). Como contribuir um provider (issue ou PR): [CONTRIBUTING.md](../../CONTRIBUTING.md).
+> English: [README.md](README.md). Referência completa (em inglês), com como escrever os scripts: [docs/PROVIDERS.md](../../docs/PROVIDERS.md). Como contribuir um provider (issue ou PR): [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 Cada provider é um repositório do GitHub. As versões são as **releases** dele. O launcher:
 

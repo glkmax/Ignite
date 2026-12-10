@@ -1,6 +1,9 @@
 # install.json — passos de instalação do jogo
 
+> English: [README.md](README.md)
+
 Fica em `resources\game` dentro do launcher instalado. É relido a cada instalação (não precisa reabrir o launcher).
+Não faz parte deste repositório nem das releases: cada usuário fornece o seu.
 
 ```json
 {

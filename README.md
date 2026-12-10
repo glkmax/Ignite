@@ -48,7 +48,7 @@ Ignite reads an install plan from `resources\game\install.json`: a list of steps
 step downloads the game with aria2 into the folder the player picks; the next ones download extra files,
 extract archives, move or delete files. Finished steps are recorded, so **Try again** resumes where it
 stopped. The plan isn't part of this repository or of the releases: each user supplies their own. Its
-format is in [`resources/game/LEIA-ME.md`](resources/game/LEIA-ME.md).
+format is in [`resources/game/README.md`](resources/game/README.md) ([Português](resources/game/LEIA-ME.md)).
 
 Downloads keep going in the background with the window minimized, show progress on the taskbar and stop
 the PC from sleeping. aria2 runs as a separate process (`resources\bin\aria2c.exe`) and doesn't seed.
