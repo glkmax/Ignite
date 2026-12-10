@@ -496,6 +496,7 @@ p {
 .botao {
   display: inline-flex;
   align-items: center;
+  gap: var(--e-1);
   min-height: var(--alvo);
   padding: 0 var(--e-3);
   border: 1.5px solid var(--linha-forte);
