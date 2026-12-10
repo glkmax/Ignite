@@ -141,3 +141,25 @@ describe('Clancy no providers.json real', () => {
     expect(parseProvidersConfig(cfg({ play: { clancy: 'ini' } }))[0].play[0]).toMatchObject({ clancy: 'ini', run: '{port}/bin/clancy.exe' })
   })
 })
+
+describe('pacote de outro sistema', () => {
+  const rel = (names: string[]) => ({ tag: 'v1', name: 'v1', publishedAt: '', prerelease: false, notes: '', url: null, assets: names.map((n) => ({ name: n, url: `u/${n}`, size: 1 })) })
+  it('Clancy-*.zip não pega o pacote Linux; uma release só com ele fica sem arquivo do port', async () => {
+    const { pickAsset } = await import('./releases')
+    expect(pickAsset(rel(['Clancy-1.7.0-linux.zip', 'Clancy-1.7.0-linux.zip.sha256']), 'Clancy-*.zip')).toBeNull()
+    expect(pickAsset(rel(['Clancy-1.7.0-linux.zip', 'Clancy-1.7.0.zip']), 'Clancy-*.zip')?.name).toBe('Clancy-1.7.0.zip')
+    expect(pickAsset(rel(['Port_macOS_1.zip', 'port.darwin.zip', 'Port-mac.zip']), '*.zip')).toBeNull()
+    // "mac" só como palavra: machine, amd e afins passam
+    expect(pickAsset(rel(['machinima-1.zip']), '*.zip')?.name).toBe('machinima-1.zip')
+    expect(pickAsset(rel(['larp-v1-windows-amd-FULL.zip']), 'larp-*-windows-amd-FULL.zip')).not.toBeNull()
+    // o próprio curinga pede Linux: vale
+    expect(pickAsset(rel(['Clancy-1.7.0-linux.zip']), 'Clancy-*-linux.zip')?.name).toBe('Clancy-1.7.0-linux.zip')
+  })
+  it('releases reais do Clancy: a v1.7.0-linux.1 não entra como versão', async () => {
+    const { pickAsset } = await import('./releases')
+    const linux = rel(['Clancy-1.7.0-linux.zip', 'Clancy-1.7.0-linux.zip.sha256'])
+    const win = rel(['Clancy-1.7.0.zip', 'Clancy-1.7.0.zip.sha256'])
+    const test = rel(['Clancy-1.7.1-test.1.zip', 'Clancy-1.7.1-test.1.zip.sha256'])
+    expect([linux, win, test].map((r) => pickAsset(r, 'Clancy-*.zip')?.name ?? null)).toEqual([null, 'Clancy-1.7.0.zip', 'Clancy-1.7.1-test.1.zip'])
+  })
+})

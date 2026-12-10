@@ -92,6 +92,14 @@ export function checksumFor(text: string, assetName: string, single: boolean): s
 }
 
 /** Escolhe o arquivo da release pelo curinga do providers.json. */
+/** Pacote de outro sistema ("-linux.zip", "_macos_", ".darwin."): o launcher só roda no Windows. */
+const OTHER_OS = /(^|[-_.\s])(linux|macos|mac|osx|darwin)([-_.\s]|$)/i
+
+/**
+ * Arquivo da release que bate com o curinga. Pacotes de Linux/macOS ficam de fora, a menos que o
+ * próprio curinga peça (ex.: Clancy-*.zip não pega Clancy-1.7.0-linux.zip).
+ */
 export function pickAsset(release: ReleaseInfo, pattern: string): ReleaseAsset | null {
-  return release.assets.find((a) => matchAsset(pattern, a.name)) ?? null
+  const otherOsWanted = OTHER_OS.test(pattern)
+  return release.assets.find((a) => matchAsset(pattern, a.name) && (otherOsWanted || !OTHER_OS.test(a.name))) ?? null
 }
