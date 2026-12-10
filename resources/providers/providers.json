@@ -186,6 +186,157 @@
           "clancy": "series-s"
         }
       ]
+    },
+    {
+      "id": "vodka",
+      "name": "VODKA",
+      "description": {
+        "en": "VODKA by skuza, a larp fork tuned for frame rate and VRAM, with its own launcher (graphics, runtimes and PC setup are done there). NVIDIA RTX only.",
+        "pt-BR": "VODKA, do skuza: fork do larp focado em FPS e VRAM, com launcher próprio (gráficos, runtimes e ajustes do PC ficam nele). Só NVIDIA RTX."
+      },
+      "repo": [
+        "skuza-oss/vodka",
+        "https://git.gtahub.st/skuza/vodka"
+      ],
+      "gpu": "nvidia",
+      "asset": "vodka-win64.zip",
+      "preserve": [
+        "launcher-config.json",
+        "data",
+        "cache",
+        "logs",
+        "webview",
+        "D3D12",
+        "dlss",
+        "fsr",
+        "streamline",
+        "mfg",
+        "SDL3.dll",
+        "mods",
+        "ultrawide"
+      ],
+      "saves": "{port}/data/7952987A/saves",
+      "setup": [
+        {
+          "json": "{port}\\launcher-config.json",
+          "set": {
+            "paths.gameDir": "{game}",
+            "paths.larpExe": "{port}\\vodka.exe",
+            "paths.dataDir": "{port}\\data",
+            "paths.cacheDir": "{port}\\cache"
+          }
+        }
+      ],
+      "beforePlay": {
+        "json": "{port}\\launcher-config.json",
+        "set": {
+          "paths.gameDir": "{game}",
+          "paths.larpExe": "{port}\\vodka.exe",
+          "paths.dataDir": "{port}\\data",
+          "paths.cacheDir": "{port}\\cache"
+        }
+      },
+      "play": [
+        {
+          "label": {
+            "en": "VODKA Launcher",
+            "pt-BR": "Launcher do VODKA"
+          },
+          "run": "{port}/vodka-launcher.exe"
+        }
+      ]
+    },
+    {
+      "id": "minixs",
+      "name": "MiniXS",
+      "description": {
+        "en": "MiniXS by Androtim, a larp-based runtime tuned for low RAM and VRAM use. Works on NVIDIA and AMD. Settings are in the in-game F1 and F10 menus.",
+        "pt-BR": "MiniXS, do Androtim: runtime baseado no larp, feito para gastar pouca RAM e VRAM. Serve em NVIDIA e AMD. As configurações ficam nos menus F1 e F10 dentro do jogo."
+      },
+      "repo": "Androtim/MiniXS",
+      "asset": "MiniXS.exe",
+      "preserve": [
+        "D3D12",
+        "dlss",
+        "fsr",
+        "streamline",
+        "mfg",
+        "mods",
+        "shader-replace",
+        "controls.ini",
+        "game-dir.txt",
+        "data",
+        "cache",
+        "logs"
+      ],
+      "saves": "{port}/data/7952987A/saves",
+      "setup": [
+        {
+          "run": "{port}/MiniXS.exe",
+          "args": [
+            "get-d3d12"
+          ]
+        },
+        {
+          "run": "{port}/MiniXS.exe",
+          "args": [
+            "get-dlss"
+          ],
+          "gpu": "nvidia",
+          "optional": true
+        },
+        {
+          "run": "{port}/MiniXS.exe",
+          "args": [
+            "get-fsr"
+          ],
+          "gpu": "amd",
+          "optional": true
+        },
+        {
+          "run": "{port}/MiniXS.exe",
+          "args": [
+            "nv-profile",
+            "--mb",
+            "2048",
+            "--exe",
+            "MiniXS.exe"
+          ],
+          "gpu": "nvidia",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "play": [
+        {
+          "label": "Series X",
+          "run": "{port}/MiniXS.exe",
+          "args": [
+            "play",
+            "{exe}"
+          ],
+          "env": {
+            "LARP_DATA_DIR": "{port}\\data",
+            "LARP_CACHE_DIR": "{port}\\cache"
+          },
+          "console": true
+        },
+        {
+          "label": "Series S",
+          "run": "{port}/MiniXS.exe",
+          "args": [
+            "play",
+            "{exe}",
+            "--series-s"
+          ],
+          "env": {
+            "LARP_DATA_DIR": "{port}\\data",
+            "LARP_CACHE_DIR": "{port}\\cache"
+          },
+          "console": true
+        }
+      ]
     }
   ]
 }

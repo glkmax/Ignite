@@ -4,8 +4,8 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, readdir, rm } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { copyFile, cp, mkdir, readdir, rm } from 'node:fs/promises'
+import { basename, join, relative } from 'node:path'
 import { t } from '../../shared/i18n'
 
 function tarPath(): string {
@@ -65,10 +65,31 @@ export async function extractArchive(archive: string, staging: string): Promise<
   return entries.length === 1 && entries[0].isDirectory() ? join(staging, entries[0].name) : staging
 }
 
-/** Devolve os arquivos que o pacote trouxe (relativos ao target), para saber o que é do port e o que é do jogador. */
-export async function extractInto(archive: string, staging: string, target: string, preserve: string[] = []): Promise<string[]> {
+/** Formatos que o tar.exe abre. Outro arquivo (ex.: um MiniXS.exe solto na release) é o próprio port. */
+export function isArchiveName(name: string): boolean {
+  return /\.(zip|7z|rar|tar|tgz|txz|tbz2?|gz|xz|bz2|zst)$/i.test(name)
+}
+
+/**
+ * Devolve os arquivos que o pacote trouxe (relativos ao target), para saber o que é do port e o que é do jogador.
+ * `assetName`: nome do arquivo na release. Se não é compactado, vai para o target com esse nome, como está.
+ */
+export async function extractInto(
+  archive: string,
+  staging: string,
+  target: string,
+  preserve: string[] = [],
+  assetName = basename(archive)
+): Promise<string[]> {
   try {
-    const root = await extractArchive(archive, staging)
+    let root: string
+    if (isArchiveName(assetName)) root = await extractArchive(archive, staging)
+    else {
+      await rm(staging, { recursive: true, force: true })
+      await mkdir(staging, { recursive: true })
+      await copyFile(archive, join(staging, basename(assetName)))
+      root = staging
+    }
     const files = await listFiles(root)
     await mkdir(target, { recursive: true })
     await cp(root, target, { recursive: true, force: true, filter: preserve.length ? makePreserveFilter(target, preserve) : undefined })

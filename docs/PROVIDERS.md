@@ -41,7 +41,7 @@ The ports folder is asked on the first install (default: `ports` next to the lau
 | `description` | no | One or two sentences. Plain text or one per language. |
 | `repo` | yes | `"owner/name"` on GitHub, or the https address of a Gitea/Forgejo repository (`"https://git.example.com/owner/name"`; the releases page link also works). A **list** means fallbacks: `["owner/name", "https://git.example.com/owner/name"]`. The first one is the main repository; the next ones are used, in order, only when the previous one doesn't load or has no version with the port's file. Must be public. Files are only downloaded from the repository's own server. |
 | `gpu` | no | `"nvidia"` or `"amd"`: the provider only shows on PCs with that graphics card (it stays visible if already installed). For testing, set `LAUNCHER_GPU=nvidia` in a dev build. |
-| `asset` | no | Release file for a **fresh install**. Wildcards `*` and `?`. Default `"*.zip"`. Accepts .zip, .7z and .tar.gz. Packages for other systems (`linux`, `macos`, `mac`, `osx` or `darwin` as a separate word in the name) are always skipped unless the pattern asks for them. |
+| `asset` | no | Release file for a **fresh install**. Wildcards `*` and `?`. Default `"*.zip"`. Accepts .zip, .7z and .tar.gz; any other file (for example a lone `MiniXS.exe`) is copied into the port folder as it is, under its release name. Packages for other systems (`linux`, `macos`, `mac`, `osx` or `darwin` as a separate word in the name) are always skipped unless the pattern asks for them. |
 | `updateAsset` | no | Release file used when the port **is already installed** (for example a smaller `...-UPDATE.zip`). Without it, `asset` is used every time. |
 | `preserve` | no | Files or folders an update never overwrites if they already exist (settings, saves, caches). Example: `["data", "options.ini"]`. |
 | `saves` | no | Saves folder inside the port folder, starting with `{port}/`. Enables the Saves tab. Example: `"{port}/data/7952987A/saves"`. |
@@ -70,7 +70,7 @@ Only `en` and `pt-BR` are accepted. If the current language is missing, English 
 
 ## Actions: `setup`, `beforePlay`, `play`
 
-An action runs one file, or (in `setup` and `beforePlay`) writes an `.ini` file.
+An action runs one file, or (in `setup` and `beforePlay`) writes an `.ini` or `.json` file.
 
 Short form, just the path:
 
@@ -103,13 +103,14 @@ Full form:
 | `once` | `setup` | Runs only on the first install, not on updates. |
 | `gpu` | `setup`, `beforePlay` | `"nvidia"` or `"amd"`: the step only runs on that graphics card. |
 | `ini` + `set` | `setup`, `beforePlay` | Instead of `run`: writes `key = value` lines into a file, keeping comments and other keys. Creates the file if needed. Example: `{ "ini": "{port}/launcher.ini", "set": { "game_dir": "{game}" } }`. |
+| `json` + `set` | `setup`, `beforePlay` | Like `ini`, for a JSON settings file. A key with dots goes inside nested objects (`"paths.gameDir"` → `{ "paths": { "gameDir": … } }`), creating them if needed; every other value in the file stays. Creates the file if needed; stops with an error if the file isn't valid JSON, instead of overwriting it. Example: `{ "json": "{port}\\launcher-config.json", "set": { "paths.gameDir": "{game}" } }`. |
 | `clancy` | `play` | Clancy ports only: `"series-x"`, `"series-s"` or `"ini"`. Starts the game directly, the same way the Clancy launcher's PLAY does (reads `{port}/launcher.ini`, writes the game's settings, passes the same `CLANCY_*` variables). `run` defaults to `{port}/bin/clancy.exe`. |
 
 In JSON, backslashes must be doubled (`"{port}\\play.bat"`). Forward slashes work everywhere and are easier: `"{port}/play.bat"`.
 
 ### Placeholders
 
-Valid in `run`, `args`, `cwd`, `env` and `ini`/`set` values. An unknown placeholder is an error.
+Valid in `run`, `args`, `cwd`, `env`, `ini`/`json` and `set` values. An unknown placeholder is an error.
 
 | Placeholder | Becomes |
 |---|---|
@@ -203,7 +204,7 @@ rem %1 = console model passed in "args"
 
 ### No script needed
 
-- Pointing the port at the game folder: use an `ini` action.
+- Pointing the port at the game folder: use an `ini` or `json` action.
 - A port with its own launcher: point `play` at its exe (`"{port}/My Launcher.exe"`).
 
 ## Examples

@@ -254,11 +254,11 @@ export class ProviderManager {
     return info && existsSync(this.portDir(id)) ? info : null
   }
 
-  /** Um passo de setup/beforePlay: grava o .ini ou executa o arquivo e devolve o código de saída. */
+  /** Um passo de setup/beforePlay: grava o .ini/.json ou executa o arquivo e devolve o código de saída. */
   private async runStep(action: ProviderAction, env: Record<string, string>, id: string, what: string): Promise<number> {
     if (!action.ini) return runAndWait(action, env, this.logFile(id), what)
-    const { file, set } = action.ini
-    await setIniKeys(file, set)
+    const { file, set, format } = action.ini
+    await setIniKeys(file, set, format)
     const keys = Object.entries(set).map(([k, v]) => `${k} = ${v}`).join(', ')
     await appendFile(this.logFile(id), `[${new Date().toISOString()}] ${what}: ${file} ← ${keys}\n`).catch(() => undefined)
     return 0
@@ -764,7 +764,7 @@ export class ProviderManager {
         await this.snapshot(c, up ? 'update' : 'rollback', t().portsMain.noteBeforeVersion(up, release.tag))
       }
       const previous = wasInstalled ? this.readManifest(id) : []
-      const files = await extractInto(archive, join(tmpDir, `${c.id}-extraindo`), this.portDir(id), c.preserve)
+      const files = await extractInto(archive, join(tmpDir, `${c.id}-extraindo`), this.portDir(id), c.preserve, asset.name)
       // pacote completo: o que a versão anterior trouxe e esta não tem sai (voltar versão fica limpo);
       // pacote de atualização só traz o que mudou: soma à lista
       const full = pickAsset(release, c.asset)?.name === asset.name

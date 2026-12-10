@@ -21,7 +21,7 @@ describe('provider Clancy (providers.json real)', () => {
     expect(clancy.play).toHaveLength(3) // launcher do Clancy + jogar direto (como o PLAY dele) em Series X e Series S
     expect(clancy.play[0].run).toBe('{port}/Clancy Launcher.exe')
     expect(clancy.setup).toEqual([
-      expect.objectContaining({ ini: { file: '{port}/launcher.ini', set: { game_dir: '{game}' } }, run: '' }),
+      expect.objectContaining({ ini: { format: 'ini', file: '{port}/launcher.ini', set: { game_dir: '{game}' } }, run: '' }),
       expect.objectContaining({ run: '{port}/bin/clancy.exe', args: ['nv-profile', '--mb', '2048'], gpu: 'nvidia', admin: true, optional: true, once: true })
     ])
   })
@@ -49,7 +49,7 @@ describe('provider Clancy (providers.json real)', () => {
 describe('game_dir no launcher.ini', () => {
   const ctx = { game: 'D:\GTA6\Jogo', exe: 'D:\GTA6\Jogo\g.exe', port: 'C:\ports\clancy', ports: 'C:\ports' }
   it('antes de jogar, aponta o launcher do Clancy para a pasta do jogo', () => {
-    expect(clancy.beforePlay.map((a) => expandAction(a, ctx).ini)).toEqual([{ file: 'C:\ports\clancy/launcher.ini', set: { game_dir: 'D:\GTA6\Jogo' } }])
+    expect(clancy.beforePlay.map((a) => expandAction(a, ctx).ini)).toEqual([{ format: 'ini', file: 'C:\ports\clancy/launcher.ini', set: { game_dir: 'D:\GTA6\Jogo' } }])
   })
   it('troca só o valor, mantém comentário, outras chaves e CRLF', () => {
     const ini = '; Clancy launcher settings\r\nui_language = \r\ngame_dir = \r\nconsole = series-x\r\n'
@@ -72,7 +72,7 @@ describe('game_dir no launcher.ini', () => {
   it('ini só em setup/beforePlay, e nunca junto de run', () => {
     const base = { id: 'c', name: 'C', repo: 'a/b' }
     expect(() => parseProvidersConfig(JSON.stringify([{ ...base, play: { ini: 'x.ini', set: { a: '1' } } }]))).toThrow(/só vale em setup e beforePlay/)
-    expect(() => parseProvidersConfig(JSON.stringify([{ ...base, play: 'y.exe', setup: { ini: 'x.ini', run: 'z.exe', set: { a: '1' } } }]))).toThrow(/não os dois/)
+    expect(() => parseProvidersConfig(JSON.stringify([{ ...base, play: 'y.exe', setup: { ini: 'x.ini', run: 'z.exe', set: { a: '1' } } }]))).toThrow(/só um entre/)
     expect(() => parseProvidersConfig(JSON.stringify([{ ...base, play: 'y.exe', setup: { ini: 'x.ini' } }]))).toThrow(/set/)
   })
 })

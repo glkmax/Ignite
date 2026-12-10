@@ -39,10 +39,41 @@ export function setIniText(text: string, set: Record<string, string>): string {
   return bom + lines.join(eol) + (endsWithEol || added.length || !lines.length ? eol : '')
 }
 
-/** Aplica no arquivo (cria se não existir), gravando por arquivo temporário para não deixar o .ini pela metade. */
-export async function setIniKeys(file: string, set: Record<string, string>): Promise<void> {
+/**
+ * Troca valores num texto JSON e devolve o texto novo (2 espaços, sem BOM). Chave com pontos entra em
+ * objeto dentro de objeto ("paths.gameDir" → { "paths": { "gameDir": … } }), criando o que faltar; o
+ * resto do arquivo fica. Texto vazio = arquivo novo. JSON inválido (ou que não é um objeto) dá erro:
+ * melhor parar do que apagar as configurações do port.
+ */
+export function setJsonText(text: string, set: Record<string, string>, file = 'JSON'): string {
+  const body = text.replace(/^\uFEFF/, '')
+  let root: unknown = {}
+  if (body.trim()) {
+    try {
+      root = JSON.parse(body)
+    } catch (e) {
+      throw new Error(`${file}: ${(e as Error).message}`)
+    }
+  }
+  if (typeof root !== 'object' || root === null || Array.isArray(root)) throw new Error(`${file}: not a JSON object`)
+  for (const [key, value] of Object.entries(set)) {
+    const parts = key.split('.').filter(Boolean)
+    let obj = root as Record<string, unknown>
+    for (const p of parts.slice(0, -1)) {
+      const next = obj[p]
+      if (typeof next !== 'object' || next === null || Array.isArray(next)) obj[p] = {}
+      obj = obj[p] as Record<string, unknown>
+    }
+    obj[parts[parts.length - 1]] = value
+  }
+  const eol = body.includes('\r\n') ? '\r\n' : '\n'
+  return JSON.stringify(root, null, 2).replaceAll('\n', eol) + eol
+}
+
+/** Aplica no arquivo (cria se não existir), gravando por arquivo temporário para não deixar o arquivo pela metade. */
+export async function setIniKeys(file: string, set: Record<string, string>, format: 'ini' | 'json' = 'ini'): Promise<void> {
   const before = existsSync(file) ? await readFile(file, 'utf8') : ''
-  const after = setIniText(before, set)
+  const after = format === 'json' ? setJsonText(before, set, file) : setIniText(before, set)
   if (after === before) return
   await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.launcher-tmp`

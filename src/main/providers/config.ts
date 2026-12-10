@@ -4,19 +4,23 @@
  */
 import { getLocale, LOCALES, t, type Locale } from '../../shared/i18n'
 
-/** Grava chaves num arquivo "chave = valor" (ex.: game_dir no launcher.ini do port), sem mexer no resto. */
+/**
+ * Grava chaves num arquivo de configuração do port, sem mexer no resto: "chave = valor" (`ini`, ex.:
+ * game_dir no launcher.ini) ou JSON (`json`, chave com pontos = objeto dentro de objeto, ex.: paths.gameDir).
+ */
 export interface IniEdit {
+  format: 'ini' | 'json'
   /** arquivo; aceita marcadores. Criado se não existir. */
   file: string
   /** chave → valor; os valores aceitam marcadores ({game} = pasta do jogo) */
   set: Record<string, string>
 }
 
-/** Um passo: executar .exe, .bat/.cmd ou .ps1 (`run`) ou, em setup/beforePlay, gravar um .ini (`ini`). */
+/** Um passo: executar .exe, .bat/.cmd ou .ps1 (`run`) ou, em setup/beforePlay, gravar um .ini ou .json (`ini`/`json`). */
 export interface ProviderAction {
-  /** arquivo a executar; aceita marcadores {game} {exe} {port} {ports}. Vazio quando o passo é `ini`. */
+  /** arquivo a executar; aceita marcadores {game} {exe} {port} {ports}. Vazio quando o passo é `ini`/`json`. */
   run: string
-  /** em vez de executar algo, grava chaves num arquivo .ini */
+  /** em vez de executar algo, grava chaves num arquivo .ini ou .json */
   ini: IniEdit | null
   args: string[]
   /** pasta de trabalho; padrão = pasta do arquivo em `run` */
@@ -177,15 +181,15 @@ function parseActions(v: unknown, where: string, required: boolean): ProviderAct
   return actions
 }
 
-function parseIni(v: unknown, set: unknown, where: string): IniEdit {
-  const file = str(v, `${where}.ini`, true)!
+function parseIni(format: 'ini' | 'json', v: unknown, set: unknown, where: string): IniEdit {
+  const file = str(v, `${where}.${format}`, true)!
   if (typeof set !== 'object' || set === null || Array.isArray(set) || Object.keys(set).length === 0)
     fail(`${where}.set`, t().portsConfig.config.iniSetObject)
   for (const [k, x] of Object.entries(set as object)) {
     if (!/^[A-Za-z0-9_.-]+$/.test(k)) fail(`${where}.set`, t().portsConfig.config.iniBadKey(k))
     if (typeof x !== 'string') fail(`${where}.set.${k}`, t().portsConfig.config.mustBeText)
   }
-  return { file, set: set as Record<string, string> }
+  return { format, file, set: set as Record<string, string> }
 }
 
 function parseAction(v: unknown, where: string, allowIni: boolean): ProviderAction {
@@ -194,15 +198,15 @@ function parseAction(v: unknown, where: string, allowIni: boolean): ProviderActi
   const m = t().portsConfig.config
   if (typeof v !== 'object' || Array.isArray(v)) fail(where, m.actionShape)
   const o = v as Record<string, unknown>
-  if (o.ini !== undefined && !allowIni) fail(`${where}.ini`, m.iniOnlyInSetup)
-  if (o.ini !== undefined && o.run !== undefined) fail(where, m.runOrIni)
+  for (const k of ['ini', 'json'] as const) if (o[k] !== undefined && !allowIni) fail(`${where}.${k}`, m.iniOnlyInSetup)
+  if ([o.run, o.ini, o.json].filter((x) => x !== undefined).length > 1) fail(where, m.runOrIni)
   let clancy: ProviderAction['clancy'] = null
   if (o.clancy !== undefined) {
     if (allowIni) fail(`${where}.clancy`, m.clancyOnlyInPlay)
     if (o.clancy !== 'series-x' && o.clancy !== 'series-s' && o.clancy !== 'ini') fail(`${where}.clancy`, m.clancyValue)
     clancy = o.clancy as ProviderAction['clancy']
   }
-  const ini = o.ini !== undefined ? parseIni(o.ini, o.set, where) : null
+  const ini = o.ini !== undefined ? parseIni('ini', o.ini, o.set, where) : o.json !== undefined ? parseIni('json', o.json, o.set, where) : null
   // jogar como o Clancy: o executável padrão é o clancy.exe do pacote
   const run = ini ? '' : clancy && o.run === undefined ? '{port}/bin/clancy.exe' : str(o.run, `${where}.run`, true)!
   const args = o.args ?? []
@@ -320,7 +324,7 @@ export function expandTokens(value: string, ctx: TokenContext): string {
 export function expandAction(a: ProviderAction, ctx: TokenContext): ProviderAction {
   return {
     run: a.run ? expandTokens(a.run, ctx) : '',
-    ini: a.ini ? { file: expandTokens(a.ini.file, ctx), set: Object.fromEntries(Object.entries(a.ini.set).map(([k, v]) => [k, expandTokens(v, ctx)])) } : null,
+    ini: a.ini ? { format: a.ini.format, file: expandTokens(a.ini.file, ctx), set: Object.fromEntries(Object.entries(a.ini.set).map(([k, v]) => [k, expandTokens(v, ctx)])) } : null,
     args: a.args.map((x) => expandTokens(x, ctx)),
     cwd: a.cwd ? expandTokens(a.cwd, ctx) : null,
     console: a.console,

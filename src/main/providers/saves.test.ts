@@ -77,7 +77,9 @@ describe('"saves" no providers.json', () => {
     expect(real.map((p) => [p.id, p.saves])).toEqual([
       ['larp-nvidia', '{port}/data/7952987A/saves'],
       ['larp-amd', '{port}/data/7952987A/saves'],
-      ['clancy', '{port}/data/7952987A/saves']
+      ['clancy', '{port}/data/7952987A/saves'],
+      ['vodka', '{port}/data/7952987A/saves'],
+      ['minixs', '{port}/data/7952987A/saves']
     ])
   })
 })
