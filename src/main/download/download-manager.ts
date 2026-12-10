@@ -16,6 +16,7 @@ import { EtaEstimator } from './eta'
 import { magnetLength } from './magnet'
 import { freeSpace } from '../disk'
 import { mapStatus } from './status-map'
+import { fileSize, stillToAllocate } from './allocation'
 
 export interface ManagerHooks {
   onState(state: GameState): void
@@ -516,8 +517,17 @@ export class DownloadManager {
     }
   }
 
-  private async checkDisk(needed: number): Promise<boolean> {
+  private async checkDisk(left: number): Promise<boolean> {
     try {
+      // o aria2 reserva o arquivo inteiro de uma vez (falloc): ao retomar, o que falta baixar já está
+      // no disco e não sai do espaço livre de novo. Conta só o que os arquivos ainda vão crescer.
+      let needed = left
+      if (this.gid) {
+        const files = await this.rpc()
+          .call<Aria2File[]>('aria2.getFiles', this.gid)
+          .catch(() => null)
+        if (files?.length) needed = stillToAllocate(files, fileSize)
+      }
       const st = await statfs(this.installDir)
       const free = Number(st.bavail) * Number(st.bsize)
       // margem de 2% para arquivos temporários do aria2
