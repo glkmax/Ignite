@@ -1,0 +1,71 @@
+/**
+ * Extrai o arquivo da release com o tar.exe que vem no Windows 10+ (libarchive: lê .zip, .7z, .tar.gz).
+ * O tar recusa caminhos absolutos e "..", então um arquivo malicioso não escreve fora da pasta.
+ */
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { cp, mkdir, readdir, rm } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+
+function tarPath(): string {
+  return join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+}
+
+function runTar(archive: string, dest: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let err = ''
+    const child = spawn(tarPath(), ['-xf', archive, '-C', dest], { windowsHide: true })
+    child.stderr.on('data', (d: Buffer) => (err += d.toString()))
+    child.once('error', (e) => reject(new Error(`Não consegui extrair: ${e.message}`)))
+    child.once('exit', (code) =>
+      code === 0 ? resolve() : reject(new Error(`Não consegui extrair o arquivo (${err.trim().split('\n').pop() || `código ${code}`}).`))
+    )
+  })
+}
+
+/**
+ * Extrai em `staging` e copia por cima de `target`. Arquivos que o jogador criou no target ficam
+ * (configurações, saves). Se o arquivo tem uma única pasta na raiz (comum no GitHub), entra nela.
+ */
+/**
+ * `preserve`: caminhos relativos ao target (arquivo ou pasta). Se já existem no target, a cópia não
+ * encosta neles (nem entra na pasta); se não existem (primeira instalação), vêm do arquivo normalmente.
+ */
+export function makePreserveFilter(target: string, preserve: string[]): (src: string, dest: string) => boolean {
+  const keep = preserve.map((p) => p.replaceAll('\\', '/').toLowerCase())
+  return (_src, dest) => {
+    const rel = relative(target, dest).replaceAll('\\', '/').toLowerCase()
+    if (!rel || rel.startsWith('..')) return true
+    const k = keep.find((x) => rel === x || rel.startsWith(x + '/'))
+    return !(k && existsSync(join(target, k)))
+  }
+}
+
+/** Arquivos (não pastas) dentro de `root`, relativos e com "/". */
+async function listFiles(root: string, base = root): Promise<string[]> {
+  const out: string[] = []
+  for (const e of await readdir(root, { withFileTypes: true })) {
+    const p = join(root, e.name)
+    if (e.isDirectory()) out.push(...(await listFiles(p, base)))
+    else out.push(relative(base, p).replaceAll('\\', '/'))
+  }
+  return out
+}
+
+/** Devolve os arquivos que o pacote trouxe (relativos ao target), para saber o que é do port e o que é do jogador. */
+export async function extractInto(archive: string, staging: string, target: string, preserve: string[] = []): Promise<string[]> {
+  await rm(staging, { recursive: true, force: true })
+  await mkdir(staging, { recursive: true })
+  try {
+    await runTar(archive, staging)
+    let root = staging
+    const entries = await readdir(staging, { withFileTypes: true })
+    if (entries.length === 1 && entries[0].isDirectory()) root = join(staging, entries[0].name)
+    const files = await listFiles(root)
+    await mkdir(target, { recursive: true })
+    await cp(root, target, { recursive: true, force: true, filter: preserve.length ? makePreserveFilter(target, preserve) : undefined })
+    return files
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
+}

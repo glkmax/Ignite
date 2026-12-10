@@ -1,0 +1,51 @@
+import { create } from 'zustand'
+import type { InvokeChannel, InvokeMap, LauncherState, ProgressInfo } from '@shared/ipc'
+
+interface LauncherStore {
+  state: LauncherState | null
+  /** progresso separado do estado: só quem lê progresso re-renderiza a cada tick */
+  progress: ProgressInfo | null
+  drawerOpen: boolean
+  actionError: string | null
+  /** versão escolhida no seletor de cada provider (só da tela; o main não guarda) */
+  chosenVersion: Record<string, string>
+  setChosenVersion(id: string, tag: string): void
+  setDrawer(open: boolean): void
+  clearActionError(): void
+  act<C extends InvokeChannel>(channel: C, ...args: InvokeMap[C]['args']): Promise<InvokeMap[C]['ret'] | undefined>
+}
+
+export const useLauncher = create<LauncherStore>((set) => ({
+  state: null,
+  progress: null,
+  drawerOpen: false,
+  actionError: null,
+  chosenVersion: {},
+  setChosenVersion: (id, tag) => set((s) => ({ chosenVersion: { ...s.chosenVersion, [id]: tag } })),
+  setDrawer: (open) => set({ drawerOpen: open }),
+  clearActionError: () => set({ actionError: null }),
+  async act(channel, ...args) {
+    set({ actionError: null })
+    const r = await window.launcher.invoke(channel, ...args)
+    if (!r.ok) {
+      set({ actionError: r.error })
+      return undefined
+    }
+    return r.data
+  }
+}))
+
+/** Liga o store ao processo principal. Devolve a função de limpeza. */
+export function connectLauncher(): () => void {
+  const offState = window.launcher.on('state:changed', (state) => {
+    useLauncher.setState({ state, progress: state.progress ?? useLauncher.getState().progress })
+  })
+  const offProgress = window.launcher.on('download:progress', (progress) => useLauncher.setState({ progress }))
+  void window.launcher.invoke('state:get').then((r) => {
+    if (r.ok) useLauncher.setState({ state: r.data, progress: r.data.progress })
+  })
+  return () => {
+    offState()
+    offProgress()
+  }
+}

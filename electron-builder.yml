@@ -1,0 +1,56 @@
+# Não mude o appId depois da primeira versão publicada (o NSIS usa como GUID no registro).
+appId: br.com.launcher.projetoaurora
+productName: Projeto Aurora
+copyright: Copyright © 2026
+asar: true
+compression: maximum
+# só os idiomas usados: corta ~40 MB de .pak do Chromium
+electronLanguages:
+  - pt-BR
+  - en-US
+# dependências do renderer já vão no bundle do Vite (todas em devDependencies)
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+  - "!**/*.map"
+
+# aria2c roda como processo separado, fora do asar
+extraResources:
+  - from: resources/bin
+    to: bin
+    filter:
+      - "**/*"
+  # magnet + passos pós-download (resources/game/LEIA-ME.md), editável depois de instalado
+  - from: resources/game
+    to: game
+    filter:
+      - "**/*"
+  # editável depois de instalado (ver resources/providers/LEIA-ME.md)
+  - from: resources/providers
+    to: providers
+    filter:
+      - "**/*"
+
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: true
+
+win:
+  target:
+    # portable: pasta solta em zip, sem instalador; os dados ficam em data/ ao lado do exe
+    - target: zip
+      arch: [x64]
+  icon: build/icon.ico
+  # sem certificado por enquanto: o Windows SmartScreen vai avisar no primeiro uso
+  signAndEditExecutable: true
+

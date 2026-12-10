@@ -1,0 +1,17 @@
+node_modules/
+out/
+dist/
+test-results/
+playwright-report/
+install-log.txt
+*.log
+*.tsbuildinfo
+
+# pasta padrão dos ports em dev
+ports/
+
+# estado e caches do launcher (guardados ao lado do executável)
+data/
+
+# plano de instalação do jogo com links reais: fica só na máquina (formato em resources/game/LEIA-ME.md)
+resources/game/install.json

@@ -1,0 +1,146 @@
+/*
+ * Mundo: Sunset Neon (guia de identidade visual do jogo).
+ * O wallpaper animado é o céu de fim de tarde; a interface é vidro roxo-profundo por cima,
+ * com contorno rosa como a borda do logo. Aqui o mundo pede vidro e glow (o guia manda),
+ * então eles existem, mas só no painel de comando, no CTA e no traço de progresso.
+ * Uma cor de ação: o gradiente rosa → laranja do "VI", só no CTA e no progresso.
+ * Só escuro, por decisão: o céu é a única fonte de luz (ver DESIGN.md).
+ */
+@font-face {
+  font-family: 'GTA Art Deco';
+  src: url('../assets/fonts/gta-art-deco-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block; /* arquivo local: sem troca de fonte visível na abertura */
+}
+@font-face {
+  font-family: 'GTA Art Deco';
+  src: url('../assets/fonts/gta-art-deco-medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  /* paleta do logo (medida no arquivo oficial); use pelos papéis abaixo, não direto */
+  --gv-blue: #335fcf;
+  --gv-violet: #7b5bce;
+  --gv-orchid: #c13fc1;
+  --gv-magenta: #e642b7;
+  --gv-pink: #f84fa3;
+  --gv-coral: #ff5e94;
+  --gv-salmon: #ff8870;
+  --gv-orange: #ffa340;
+  --gv-gold: #ffc560;
+  --gv-stripe: #ffaa01;
+  --gv-hot: #fd0285;
+  --gv-border: #340056;
+  --gv-border2: #860085;
+
+  /* superfícies */
+  --fundo: #1f0034;
+  --superficie: #2a0746;
+  --rebaixo: #170027;
+  --vidro: rgba(52, 0, 86, 0.55);
+  --vidro-blur: 14px;
+
+  /* tinta */
+  --tinta: #fff4e6;
+  --tinta-2: #c9b4dd;
+  --tinta-3: #a891c0; /* 4,6:1 sobre --vidro em cima do véu */
+
+  /* linhas */
+  --linha: rgba(255, 244, 230, 0.12);
+  --linha-forte: rgba(248, 79, 163, 0.4); /* a borda rosa do logo */
+
+  /* ação: uma só, o gradiente do VI */
+  --acao: var(--gv-pink); /* para traços finos onde gradiente não cabe */
+  --acao-gradiente: linear-gradient(90deg, #e642b7 0%, #ff5e94 40%, #ff844c 75%, #ffc560 100%);
+  --acao-texto: var(--gv-border); /* 5,9:1 no ponto mais escuro do gradiente */
+  --acao-brilho: 0 0 18px rgba(248, 79, 163, 0.55), 0 0 42px rgba(230, 66, 183, 0.35);
+  --acao-brilho-forte: 0 0 26px rgba(248, 79, 163, 0.75), 0 0 56px rgba(230, 66, 183, 0.45);
+  --titulo-gradiente: linear-gradient(90deg, #f84fa3 0%, #ff5e94 35%, #ff844c 70%, #ffc560 100%);
+
+  /* estados */
+  --ok: #2ec4b6;
+  --alerta: var(--gv-gold);
+  --erro: #ff9a9a;
+  --erro-suave: rgba(255, 154, 154, 0.12);
+  --foco: #2ec4b6;
+
+  /* véu sobre o céu: roxo do fundo, nunca preto */
+  --veu: linear-gradient(180deg, rgba(31, 0, 52, 0.45) 0%, rgba(31, 0, 52, 0.08) 35%, rgba(31, 0, 52, 0.55) 62%, rgba(31, 0, 52, 0.9) 100%);
+  --veu-lado: linear-gradient(90deg, rgba(31, 0, 52, 0.55) 0%, rgba(31, 0, 52, 0) 55%);
+  --sombra-gaveta: -24px 0 64px -16px rgba(10, 0, 20, 0.8);
+
+  /* tipografia: uma família (GTA Art Deco, 400 e 500); escala 1,25 a partir de 16px */
+  --font-display: 'GTA Art Deco', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'GTA Art Deco', ui-sans-serif, system-ui, sans-serif;
+  --t-rotulo: 13px;
+  --t-corpo: 16px;
+  --t-1: 20px;
+  --t-2: 25px;
+  --t-3: 31px;
+  --t-4: 39px;
+  --t-5: 49px;
+  --t-6: 61px;
+  --lh-corpo: 1.5;
+  --lh-titulo: 1.05;
+  --tr-titulo: 0.12em;
+  --tr-botao: 0.14em;
+  --tr-rotulo: 0.1em;
+
+  /* espaço: base 8 */
+  --e-meio: 4px;
+  --e-1: 8px;
+  --e-2: 16px;
+  --e-3: 24px;
+  --e-4: 32px;
+  --e-5: 40px;
+  --e-6: 48px;
+  --e-8: 64px;
+  --margem: clamp(24px, 3.4vw, 56px);
+  --goteira: 24px;
+
+  /* raios: um por família */
+  --r-controle: 999px; /* botões e campos: pílula, como no guia */
+  --r-painel: 14px;
+  --r-item: 10px; /* linha escolhível dentro do painel: raio do painel menos o respiro */
+  --r-janela: 6px;
+
+  /* alvos */
+  --alvo: 44px;
+  --alvo-cta: 56px;
+  --barra-titulo: 40px;
+
+  /* camadas */
+  --z-filme: 0;
+  --z-veu: 1;
+  --z-palco: 10;
+  --z-titulo: 20;
+  --z-gaveta: 30;
+
+  /* movimento */
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --curva-gaveta: cubic-bezier(0.22, 1, 0.36, 1);
+  --d-rapida: 150ms;
+  --d-media: 180ms;
+  --d-gaveta: 260ms;
+
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-rapida: 0ms;
+    --d-media: 0ms;
+    --d-gaveta: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important; /* reduced motion precisa vencer qualquer animação */
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

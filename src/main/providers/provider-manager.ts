@@ -1,0 +1,757 @@
+/**
+ * Providers (ports): cada um é um repositório do GitHub. Instalar = baixar o arquivo de uma release,
+ * extrair em <pasta dos ports>/<id> e rodar o setup (se houver). Nunca atualiza sozinho: só avisa
+ * que há versão nova; o jogador decide. Jogar = rodar a ação "play" do provider escolhido.
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
+import { dirname, extname, join, resolve, sep } from 'node:path'
+import { app } from 'electron'
+import type { ProviderInfo, ProvidersState, ProviderTask, ReleaseNote, SaveCopy, SaveFrom, SaveReason, SavesOverview, SaveSource } from '../../shared/ipc'
+import { expandAction, expandTokens, parseProvidersConfig, type ProviderAction, type ProviderConfig, type TokenContext } from './config'
+import { displayPath, replaceDir, SaveStore, summarize } from './saves'
+import { extractInto } from './extract'
+import { downloadAsset, fetchReleases } from './github'
+import type { GpuVendor } from './gpu'
+import { hasUpdate, latestRelease, pickAsset, type ReleaseInfo } from './releases'
+import { runAndWait, runDetached } from './runner'
+import { setIniKeys } from './ini'
+import { appendFile } from 'node:fs/promises'
+import { freeSpace } from '../disk'
+import { launcherDir } from '../data-dir'
+import { formatBytes } from '../../shared/format'
+
+interface InstalledInfo {
+  tag: string
+  name: string
+  publishedAt: string
+  prerelease: boolean
+}
+
+interface Persisted {
+  portsDir: string | null
+  showPrerelease: boolean
+  selected: string | null
+  installed: Record<string, InstalledInfo>
+}
+
+interface ReleaseCache {
+  etag: string | null
+  releases: ReleaseInfo[]
+  /** quando foi consultado (ms) */
+  fetchedAt?: number
+}
+
+/** Consultas ao GitHub em paralelo, no máximo. */
+const FETCH_PARALLEL = 4
+/** Escolher um provider só reconsulta o repositório se a última consulta tem mais que isso. */
+const STALE_ON_SELECT_MS = 30 * 60 * 1000
+
+export interface ProviderHooks {
+  gameDir(): string
+  gameExe(): string
+  gameReady(): boolean
+  onChange(): void
+}
+
+const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+
+function readJson<T>(file: string, fallback: T): T {
+  try {
+    return { ...fallback, ...(JSON.parse(readFileSync(file, 'utf8')) as Partial<T>) }
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(file: string, data: unknown): void {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2))
+  renameSync(`${file}.tmp`, file)
+}
+
+function isInside(child: string, parent: string): boolean {
+  return resolve(child).toLowerCase().startsWith(resolve(parent).toLowerCase() + sep)
+}
+
+export class ProviderManager {
+  private configs: ProviderConfig[] = []
+  /** marca da placa de vídeo; null = não sei (mostra todos) */
+  private gpu: GpuVendor | null = null
+  private configError: string | null = null
+  private persisted: Persisted
+  private cache: Record<string, ReleaseCache>
+  private readonly tasks = new Map<string, ProviderTask>()
+  private readonly aborts = new Map<string, AbortController>()
+  private readonly errors = new Map<string, string>()
+  private readonly releaseErrors = new Map<string, string>()
+  private checking = false
+  /** repositórios sendo consultados agora */
+  private readonly fetching = new Set<string>()
+  private selectTimer: NodeJS.Timeout | null = null
+  private watcher: FSWatcher | null = null
+  private changeTimer: NodeJS.Timeout | null = null
+  private lastEmit = 0
+
+  /** cópias de saves: fora da pasta dos ports, sobrevivem a remover e trocar de versão */
+  readonly saves: SaveStore
+
+  constructor(private readonly hooks: ProviderHooks) {
+    this.saves = new SaveStore(join(app.getPath('userData'), 'saves'))
+    this.persisted = readJson<Persisted>(this.stateFile, { portsDir: null, showPrerelease: false, selected: null, installed: {} })
+    this.cache = readJson<Record<string, ReleaseCache>>(this.cacheFile, {})
+    // cache de antes do changelog: sem `notes`. Sem o ETag, a próxima consulta baixa de novo (com o texto).
+    for (const c of Object.values(this.cache)) {
+      if (c.releases.some((r) => typeof r.notes !== 'string')) c.etag = null
+    }
+  }
+
+  // ---------- caminhos ----------
+
+  private get stateFile(): string {
+    return join(app.getPath('userData'), 'providers-state.json')
+  }
+  private get cacheFile(): string {
+    return join(app.getPath('userData'), 'providers-releases.json')
+  }
+  /** providers.json: em produção fica em resources/providers (editável depois de instalado). */
+  get configFile(): string {
+    if (!app.isPackaged && process.env.LAUNCHER_PROVIDERS_FILE) return process.env.LAUNCHER_PROVIDERS_FILE
+    return app.isPackaged
+      ? join(process.resourcesPath, 'providers', 'providers.json')
+      : join(app.getAppPath(), 'resources', 'providers', 'providers.json')
+  }
+  /** Padrão: pasta "ports" ao lado do launcher. */
+  get defaultPortsDir(): string {
+    return join(launcherDir(), 'ports')
+  }
+  /** Em dev, os testes fixam a pasta (sem diálogo). */
+  get presetPortsDir(): string | null {
+    return !app.isPackaged && process.env.LAUNCHER_PORTS_DIR ? process.env.LAUNCHER_PORTS_DIR : null
+  }
+  get portsDir(): string {
+    return this.presetPortsDir ?? this.persisted.portsDir ?? this.defaultPortsDir
+  }
+  get needsPortsDir(): boolean {
+    return !this.presetPortsDir && this.persisted.portsDir === null
+  }
+  private portDir(id: string): string {
+    return join(this.portsDir, id)
+  }
+  get hasProviders(): boolean {
+    return this.configs.length > 0
+  }
+
+  // ---------- ciclo de vida ----------
+
+  async init(): Promise<void> {
+    await this.loadConfig()
+    try {
+      // editar o providers.json com o launcher aberto já vale
+      this.watcher = watch(dirname(this.configFile), (_e, name) => {
+        if (name && name.toString().toLowerCase() === 'providers.json') this.debounce(() => void this.loadConfig().then(() => this.checkUpdates()))
+      })
+    } catch {
+      // pasta inexistente: sem recarga automática
+    }
+    void this.checkUpdates()
+    setInterval(() => void this.checkUpdates(), CHECK_EVERY_MS).unref()
+  }
+
+  dispose(): void {
+    this.watcher?.close()
+    for (const a of this.aborts.values()) a.abort()
+  }
+
+  private debounce(fn: () => void): void {
+    if (this.changeTimer) clearTimeout(this.changeTimer)
+    this.changeTimer = setTimeout(fn, 300)
+  }
+
+  private async loadConfig(): Promise<void> {
+    try {
+      this.configs = existsSync(this.configFile) ? parseProvidersConfig(await readFile(this.configFile, 'utf8')) : []
+      this.configError = null
+    } catch (err) {
+      this.configs = []
+      this.configError = (err as Error).message
+    }
+    this.emit(true)
+  }
+
+  // ---------- estado ----------
+
+  private installedOf(id: string): InstalledInfo | null {
+    const info = this.persisted.installed[id]
+    // pasta apagada por fora: deixa de contar como instalado
+    return info && existsSync(this.portDir(id)) ? info : null
+  }
+
+  /** Um passo de setup/beforePlay: grava o .ini ou executa o arquivo e devolve o código de saída. */
+  private async runStep(action: ProviderAction, env: Record<string, string>, id: string, what: string): Promise<number> {
+    if (!action.ini) return runAndWait(action, env, this.logFile(id), what)
+    const { file, set } = action.ini
+    await setIniKeys(file, set)
+    const keys = Object.entries(set).map(([k, v]) => `${k} = ${v}`).join(', ')
+    await appendFile(this.logFile(id), `[${new Date().toISOString()}] ${what}: ${file} ← ${keys}\n`).catch(() => undefined)
+    return 0
+  }
+
+  /** passo só para uma marca de placa: roda só se a placa detectada for essa (PC só com Intel não roda) */
+  private gpuMatches(want: 'nvidia' | 'amd' | null): boolean {
+    return !want || this.gpu === want
+  }
+
+  setGpu(gpu: GpuVendor | null): void {
+    this.gpu = gpu
+    this.emit(true)
+  }
+
+  /** Providers para a placa deste PC. Um que já está instalado continua aparecendo. */
+  private get visible(): ProviderConfig[] {
+    return this.configs.filter((c) => !c.gpu || !this.gpu || c.gpu === this.gpu || this.installedOf(c.id))
+  }
+
+  private get selectedId(): string | null {
+    const ids = this.visible.map((c) => c.id)
+    if (this.persisted.selected && ids.includes(this.persisted.selected)) return this.persisted.selected
+    return this.visible.find((c) => this.installedOf(c.id))?.id ?? ids[0] ?? null
+  }
+
+  getState(): ProvidersState {
+    const show = this.persisted.showPrerelease
+    const list: ProviderInfo[] = this.visible.map((c) => {
+      const releases = this.usableReleases(c)
+      const latest = latestRelease(releases, show)
+      const installed = this.installedOf(c.id)
+      return {
+        id: c.id,
+        name: c.name,
+        description: c.description,
+        repo: c.repo,
+        installed,
+        versions: releases.map((r) => ({
+          tag: r.tag,
+          name: r.name,
+          publishedAt: r.publishedAt,
+          prerelease: r.prerelease,
+          size: this.assetFor(c, r, installed)?.size ?? null
+        })),
+        hasSaves: c.saves !== null,
+        playOptions: c.play.map((a, i) => a.label || (c.play.length > 1 ? `Opção ${i + 1}` : 'Jogar')),
+        latestTag: latest?.tag ?? null,
+        updateAvailable: hasUpdate(installed, latest),
+        task: this.tasks.get(c.id) ?? null,
+        error: this.errors.get(c.id) ?? null,
+        releasesError: this.releaseErrors.get(c.repo) ?? null,
+        fetching: this.fetching.has(c.repo),
+        checkedAt: this.cache[c.repo]?.fetchedAt ?? null
+      }
+    })
+    return {
+      list,
+      selected: this.selectedId,
+      showPrerelease: show,
+      portsDir: this.portsDir,
+      portsDirChosen: !this.needsPortsDir,
+      checking: this.checking,
+      configError: this.configError
+    }
+  }
+
+  /** Progresso de download chega muito rápido: emite no máximo a cada 200 ms. */
+  private emit(force = false): void {
+    const now = Date.now()
+    if (!force && now - this.lastEmit < 200) return
+    this.lastEmit = now
+    this.hooks.onChange()
+  }
+
+  private save(patch: Partial<Persisted>): void {
+    this.persisted = { ...this.persisted, ...patch }
+    writeJson(this.stateFile, this.persisted)
+  }
+
+  private config(id: string): ProviderConfig {
+    const c = this.configs.find((x) => x.id === id)
+    if (!c) throw new Error('Provider desconhecido.')
+    return c
+  }
+
+  // ---------- ações ----------
+
+  select(id: string): void {
+    const c = this.config(id)
+    this.save({ selected: id })
+    this.errors.delete(id)
+    this.emit(true)
+    // com muitos providers, só os instalados são consultados sozinhos; o escolhido é consultado na hora.
+    // Espera um pouco: descer a lista com a seta não dispara uma consulta por linha.
+    if (this.selectTimer) clearTimeout(this.selectTimer)
+    this.selectTimer = setTimeout(() => {
+      this.selectTimer = null
+      if (this.persisted.selected !== id) return
+      const fetchedAt = this.cache[c.repo]?.fetchedAt ?? 0
+      if (Date.now() - fetchedAt > STALE_ON_SELECT_MS) void this.fetchRepos([c.repo])
+    }, 400)
+  }
+
+  /** Changelog das versões que dá para instalar (mais nova primeiro). */
+  async notes(id: string): Promise<ReleaseNote[]> {
+    const c = this.config(id)
+    if (!this.cache[c.repo]) await this.fetchRepos([c.repo])
+    return this.usableReleases(c).map((r) => ({ tag: r.tag, name: r.name, publishedAt: r.publishedAt, prerelease: r.prerelease, notes: r.notes ?? '' }))
+  }
+
+  /** Página da release no github.com, ou do repositório quando tag = null. */
+  pageUrl(id: string, tag: string | null): string {
+    const c = this.config(id)
+    if (tag === null) return `https://github.com/${c.repo}`
+    const r = (this.cache[c.repo]?.releases ?? []).find((x) => x.tag === tag)
+    return r?.url ?? `https://github.com/${c.repo}/releases/tag/${encodeURIComponent(tag)}`
+  }
+
+  setPrerelease(show: boolean): void {
+    this.save({ showPrerelease: show })
+    this.emit(true)
+  }
+
+  setPortsDir(dir: string): string {
+    if (Object.keys(this.persisted.installed).some((id) => this.installedOf(id))) {
+      throw new Error('Remova os providers instalados antes de trocar a pasta dos ports.')
+    }
+    const target = resolve(dir)
+    if (resolve(target) === resolve(dirname(target))) throw new Error('Escolha uma pasta, não a raiz do disco.')
+    // dentro da pasta do jogo, os ports se misturariam aos arquivos dele (e uma reinstalação apagaria os dois)
+    const game = this.hooks.gameDir()
+    if (game) {
+      const g = resolve(game).toLowerCase()
+      const t = target.toLowerCase()
+      if (t === g || t.startsWith(g + sep)) throw new Error('Escolha uma pasta fora da pasta do jogo.')
+    }
+    this.save({ portsDir: target, installed: {} })
+    this.emit(true)
+    return target
+  }
+
+  /**
+   * Procura atualizações. Sem login, o GitHub dá 60 consultas por hora (e a 304 do ETag não conta).
+   * Com dezenas de providers, consultar todos estouraria: consulta os instalados (são os que podem ter
+   * atualização) e o escolhido. Os outros são consultados quando o jogador os escolhe.
+   */
+  async checkUpdates(): Promise<void> {
+    if (this.checking || this.configs.length === 0) return
+    this.checking = true
+    this.emit(true)
+    const sel = this.selectedId
+    const wanted = this.configs.filter((c) => this.installedOf(c.id) || c.id === sel).map((c) => c.repo)
+    await this.fetchRepos(wanted)
+    this.checking = false
+    this.emit(true)
+  }
+
+  /** Consulta estes repositórios (sem repetir, no máximo FETCH_PARALLEL de cada vez) e grava o cache. */
+  private async fetchRepos(list: string[]): Promise<void> {
+    const queue = [...new Set(list)].filter((r) => !this.fetching.has(r))
+    if (queue.length === 0) return
+    for (const r of queue) this.fetching.add(r)
+    this.emit(true)
+    const worker = async (): Promise<void> => {
+      for (let repo = queue.shift(); repo; repo = queue.shift()) {
+        try {
+          const r = await fetchReleases(repo, this.cache[repo]?.etag ?? null)
+          const prev = this.cache[repo]
+          this.cache[repo] = r.notModified && prev ? { ...prev, fetchedAt: Date.now() } : r.notModified ? { etag: null, releases: [], fetchedAt: Date.now() } : { etag: r.etag, releases: r.releases, fetchedAt: Date.now() }
+          this.releaseErrors.delete(repo)
+        } catch (err) {
+          this.releaseErrors.set(repo, (err as Error).message)
+        } finally {
+          this.fetching.delete(repo)
+          this.emit(true)
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(FETCH_PARALLEL, queue.length) }, worker))
+    try {
+      writeJson(this.cacheFile, this.cache)
+    } catch {
+      // cache é só otimização
+    }
+  }
+
+  private env(c: ProviderConfig, tag: string): { ctx: TokenContext; env: Record<string, string> } {
+    const ctx: TokenContext = { game: this.hooks.gameDir(), exe: this.hooks.gameExe(), port: this.portDir(c.id), ports: this.portsDir }
+    return {
+      ctx,
+      env: {
+        LAUNCHER_GAME_DIR: ctx.game,
+        LAUNCHER_GAME_EXE: ctx.exe,
+        LAUNCHER_PORT_DIR: ctx.port,
+        LAUNCHER_PORTS_DIR: ctx.ports,
+        LAUNCHER_PORT_ID: c.id,
+        LAUNCHER_PORT_VERSION: tag
+      }
+    }
+  }
+
+  /** Só as releases que têm arquivo para este provider (o repositório pode misturar NVIDIA, AMD, Linux...). */
+  private usableReleases(c: ProviderConfig): ReleaseInfo[] {
+    return (this.cache[c.repo]?.releases ?? []).filter((r) => pickAsset(r, c.asset) || (c.updateAsset && pickAsset(r, c.updateAsset)))
+  }
+
+  /**
+   * Subindo de versão → arquivo de atualização (se o provider tem e a release traz); senão o completo.
+   * Voltar versão ou reinstalar usa sempre o completo: o de atualização só traz o que mudou desde a anterior.
+   */
+  private assetFor(c: ProviderConfig, r: ReleaseInfo, installed: InstalledInfo | null): ReturnType<typeof pickAsset> {
+    if (installed && c.updateAsset && r.publishedAt > installed.publishedAt) return pickAsset(r, c.updateAsset) ?? pickAsset(r, c.asset)
+    return pickAsset(r, c.asset)
+  }
+
+  // ---------- saves ----------
+
+  /** Pasta de saves do port; null se o providers.json não declara. Sempre dentro da pasta do port. */
+  private savesDir(c: ProviderConfig): string | null {
+    if (!c.saves) return null
+    const dir = resolve(expandTokens(c.saves, this.env(c, '').ctx))
+    if (!isInside(dir, this.portDir(c.id))) throw new Error(`A pasta de saves de ${c.name} precisa ficar dentro da pasta do port.`)
+    return dir
+  }
+
+  private requireSaves(id: string): { c: ProviderConfig; dir: string } {
+    const c = this.config(id)
+    const dir = this.savesDir(c)
+    if (!dir) throw new Error(`${c.name} não declara a pasta de saves no providers.json.`)
+    return { c, dir }
+  }
+
+  /** Pasta de saves para abrir no Explorer; criada se o port está instalado e o jogo ainda não a criou. */
+  async savesFolder(id: string): Promise<string> {
+    const { c, dir } = this.requireSaves(id)
+    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes.`)
+    await mkdir(dir, { recursive: true })
+    return dir
+  }
+
+  async savesOverview(id: string): Promise<SavesOverview> {
+    const c = this.config(id)
+    const dir = this.savesDir(c)
+    const others: SaveSource[] = []
+    for (const o of this.configs) {
+      const inst = this.installedOf(o.id)
+      const d = o.id !== id && inst ? this.savesDir(o) : null
+      const s = d ? await summarize(d) : null
+      if (s) others.push({ portId: o.id, portName: o.name, tag: inst!.tag, ...s })
+    }
+    return {
+      path: dir ? displayPath(dir, this.portDir(id)) : null,
+      current: dir && this.installedOf(id) ? await summarize(dir) : null,
+      others,
+      copies: await this.saves.list()
+    }
+  }
+
+  /** Guarda os saves atuais do port. null = não havia saves. */
+  private async snapshot(c: ProviderConfig, reason: SaveReason, note: string): Promise<SaveCopy | null> {
+    const dir = this.savesDir(c)
+    if (!dir) return null
+    return this.saves.create(dir, { portId: c.id, portName: c.name, tag: this.installedOf(c.id)?.tag ?? null, reason, note })
+  }
+
+  async backupSaves(id: string): Promise<SaveCopy> {
+    const { c } = this.requireSaves(id)
+    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes.`)
+    const copy = await this.snapshot(c, 'manual', 'guardada por você')
+    if (!copy) throw new Error(`${c.name} ainda não tem saves para guardar.`)
+    return copy
+  }
+
+  /** Troca os saves do port pelos de outro port ou de uma cópia. Os atuais viram uma cópia antes. */
+  /** Devolve a cópia dos saves que estavam no port (null = não havia). */
+  async restoreSaves(id: string, from: SaveFrom): Promise<SaveCopy | null> {
+    const { c, dir } = this.requireSaves(id)
+    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes de trazer saves.`)
+    if (this.tasks.has(id)) throw new Error('Espere a tarefa atual terminar.')
+    let src: string
+    let label: string
+    if ('port' in from) {
+      if (from.port === id) throw new Error('Escolha outro port.')
+      const o = this.config(from.port)
+      const inst = this.installedOf(o.id)
+      const d = inst ? this.savesDir(o) : null
+      if (!d || !(await summarize(d))) throw new Error(`${o.name} não tem saves para trazer.`)
+      src = d
+      label = `${o.name} ${inst!.tag}`
+    } else {
+      src = this.saves.filesOf(from.copy)
+      const copy = (await this.saves.list()).find((x) => x.key === from.copy)
+      label = copy ? `cópia de ${copy.portName}${copy.tag ? ` ${copy.tag}` : ''}` : 'cópia'
+    }
+    return this.replaceSaves(id, c, dir, src, label)
+  }
+
+  /**
+   * Acha os saves numa pasta escolhida pelo jogador: a pasta de um port instalado fora do launcher
+   * (ex.: D:\GTA6\Clancy-1.6.2), qualquer pasta no caminho até os saves, ou a própria pasta de saves.
+   * Usa os caminhos que o providers.json declara (data/7952987A/saves).
+   */
+  async findSavesIn(folder: string): Promise<string | null> {
+    const rels = [...new Set(this.configs.map((c) => c.saves?.replace(/^\{port\}\//, '')).filter((x): x is string => !!x))]
+    for (const rel of rels) {
+      const parts = rel.split('/')
+      const tail = resolve(folder).split(sep).map((x) => x.toLowerCase())
+      // i = quantos pedaços do caminho a pasta escolhida já tem no fim: 0 = pasta do port; parts.length = a de
+      // saves. Só vale se o nome bate (uma pasta qualquer com arquivos não vira "saves").
+      for (let i = 0; i <= parts.length; i++) {
+        const head = parts.slice(0, i).map((x) => x.toLowerCase())
+        if (i > 0 && tail.slice(-i).join('/') !== head.join('/')) continue
+        const cand = join(folder, ...parts.slice(i))
+        if (await summarize(cand)) return cand
+      }
+    }
+    return null
+  }
+
+  /** Traz saves de uma pasta fora do launcher (escolhida no seletor). Devolve a pasta de onde vieram. */
+  async restoreFromFolder(id: string, folder: string): Promise<{ from: string; saved: SaveCopy | null }> {
+    const { c, dir } = this.requireSaves(id)
+    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes de trazer saves.`)
+    if (this.tasks.has(id)) throw new Error('Espere a tarefa atual terminar.')
+    const fail = (msg: string): never => {
+      this.errors.set(id, msg)
+      this.emit(true)
+      throw new Error(msg)
+    }
+    const src = await this.findSavesIn(folder)
+    if (!src) {
+      const rel = (c.saves ?? '').replace(/^\{port\}\//, '').replaceAll('/', '\\')
+      fail(`Não achei saves em ${folder}. Escolha a pasta do port (a que tem ${rel}) ou a própria pasta de saves.`)
+    }
+    const s = resolve(src!)
+    if (s.toLowerCase() === resolve(dir).toLowerCase() || isInside(s, dir) || isInside(dir, s)) fail(`Essa já é a pasta de saves de ${c.name}.`)
+    return { from: s, saved: await this.replaceSaves(id, c, dir, s, s) }
+  }
+
+  private async replaceSaves(id: string, c: ProviderConfig, dir: string, src: string, label: string): Promise<SaveCopy | null> {
+    this.errors.delete(id)
+    let guardada: SaveCopy | null
+    try {
+      guardada = await this.snapshot(c, 'restore', `antes de trazer saves de ${label}`)
+      await mkdir(dirname(dir), { recursive: true })
+      await replaceDir(src, dir)
+    } catch (err) {
+      const msg = `Não consegui trazer os saves: ${(err as Error).message}. Feche o jogo e tente de novo.`
+      this.errors.set(id, msg)
+      this.emit(true)
+      throw new Error(msg)
+    }
+    this.emit(true)
+    return guardada
+  }
+
+  async deleteSaveCopy(key: string): Promise<void> {
+    await this.saves.remove(key)
+  }
+
+  // ---------- arquivos que o port instalou ----------
+
+  private manifestFile(id: string): string {
+    return join(app.getPath('userData'), 'ports-arquivos', `${id}.json`)
+  }
+
+  private readManifest(id: string): string[] {
+    try {
+      const v = JSON.parse(readFileSync(this.manifestFile(id), 'utf8')) as unknown
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * Depois de instalar o pacote completo de outra versão (ex.: voltar versão), apaga os arquivos que a
+   * versão anterior trouxe e esta não tem. Só mexe no que veio de um pacote: o que o jogador criou,
+   * os caminhos de `preserve` e a pasta de saves ficam.
+   */
+  private async cleanLeftovers(c: ProviderConfig, previous: string[], current: string[]): Promise<void> {
+    const keep = new Set(current.map((f) => f.toLowerCase()))
+    const protect = c.preserve.map((p) => p.toLowerCase())
+    const dir = this.portDir(c.id)
+    const saves = this.savesDir(c)
+    for (const f of previous) {
+      const low = f.toLowerCase()
+      if (keep.has(low) || protect.some((p) => low === p || low.startsWith(p + '/'))) continue
+      const abs = join(dir, f)
+      if (!isInside(abs, dir) || (saves && (isInside(abs, saves) || resolve(abs) === saves))) continue
+      await rm(abs, { force: true }).catch(() => undefined)
+    }
+  }
+
+  private setTask(id: string, task: ProviderTask | null): void {
+    if (task) this.tasks.set(id, task)
+    else this.tasks.delete(id)
+    this.emit(task?.kind !== 'download')
+  }
+
+  async install(id: string, tag: string | null): Promise<void> {
+    if (!this.hooks.gameReady()) throw new Error('Instale o jogo antes dos providers.')
+    const c = this.config(id)
+    if (this.tasks.has(id)) return
+    this.errors.delete(id)
+    let releases = this.usableReleases(c)
+    if (releases.length === 0) {
+      await this.fetchRepos([c.repo])
+      releases = this.usableReleases(c)
+    }
+    const release = tag ? releases.find((r) => r.tag === tag) : latestRelease(releases, this.persisted.showPrerelease)
+    if (!release) {
+      throw new Error(this.releaseErrors.get(c.repo) ?? (tag ? `Versão ${tag} não encontrada.` : `${c.repo} ainda não tem release publicada.`))
+    }
+    const before = this.installedOf(id)
+    const wasInstalled = before !== null
+    const asset = this.assetFor(c, release, before)
+    if (!asset) throw new Error(`A versão ${release.tag} não tem arquivo que combine com "${c.asset}".`)
+    // durante a instalação coexistem o arquivo baixado, a extração temporária e a pasta final:
+    // pede 3× o tamanho do arquivo (o extraído costuma ser maior que o compactado)
+    const needed = asset.size * 3
+    const free = needed > 0 ? await freeSpace(this.portsDir) : null
+    if (free !== null && free < needed) {
+      const msg = `Pouco espaço para ${c.name}: o arquivo tem ${formatBytes(asset.size)} e a instalação precisa de cerca de ${formatBytes(needed)} livres; há ${formatBytes(free)} no disco dos ports.`
+      this.errors.set(id, msg)
+      this.emit(true)
+      throw new Error(msg)
+    }
+
+    const tmpDir = join(this.portsDir, '.tmp')
+    const archive = join(tmpDir, `${c.id}-${Date.now()}${extname(asset.name) || '.zip'}`)
+    const abort = new AbortController()
+    this.aborts.set(id, abort)
+    try {
+      await mkdir(tmpDir, { recursive: true })
+      this.setTask(id, { kind: 'download', fraction: 0, done: 0, total: asset.size, tag: release.tag })
+      await downloadAsset(
+        asset.url,
+        archive,
+        asset.size,
+        (p) => this.setTask(id, { kind: 'download', fraction: p.total ? p.done / p.total : null, done: p.done, total: p.total, tag: release.tag }),
+        abort.signal
+      )
+      this.aborts.delete(id)
+      this.setTask(id, { kind: 'extract', fraction: null, done: 0, total: 0, tag: release.tag })
+      // trocar de versão pode estragar save (formato novo, ou volta para uma versão que não lê o novo):
+      // guarda os saves de agora, com a versão deles, antes de mexer
+      if (before && before.tag !== release.tag) {
+        const up = release.publishedAt > before.publishedAt
+        await this.snapshot(c, up ? 'update' : 'rollback', `antes de ${up ? 'atualizar' : 'voltar'} para ${release.tag}`)
+      }
+      const previous = wasInstalled ? this.readManifest(id) : []
+      const files = await extractInto(archive, join(tmpDir, `${c.id}-extraindo`), this.portDir(id), c.preserve)
+      // pacote completo: o que a versão anterior trouxe e esta não tem sai (voltar versão fica limpo);
+      // pacote de atualização só traz o que mudou: soma à lista
+      const full = pickAsset(release, c.asset)?.name === asset.name
+      if (full && previous.length) await this.cleanLeftovers(c, previous, files)
+      writeJson(this.manifestFile(id), full ? files : [...new Set([...previous, ...files])])
+      // a pasta de saves existe desde a instalação: dá para abrir e colocar um save antes de jogar
+      const savesDir = this.savesDir(c)
+      if (savesDir) await mkdir(savesDir, { recursive: true })
+      this.save({
+        installed: { ...this.persisted.installed, [id]: { tag: release.tag, name: release.name, publishedAt: release.publishedAt, prerelease: release.prerelease } },
+        selected: this.persisted.selected ?? id
+      })
+      const steps = c.setup.filter((a) => !(a.once && wasInstalled) && this.gpuMatches(a.gpu))
+      for (const [i, step] of steps.entries()) {
+        this.setTask(id, { kind: 'setup', fraction: steps.length > 1 ? i / steps.length : null, done: i, total: steps.length, tag: release.tag })
+        const { ctx, env } = this.env(c, release.tag)
+        const what = `Setup de ${c.name}${steps.length > 1 ? ` (${i + 1}/${steps.length})` : ''}`
+        let code: number
+        try {
+          code = await this.runStep(expandAction(step, ctx), env, id, what)
+        } catch (err) {
+          if (!step.optional) throw err
+          code = -1
+        }
+        if (code !== 0 && !step.optional) throw new Error(`${what} terminou com erro (código ${code}). Detalhes em ${this.logFile(id)}`)
+      }
+    } catch (err) {
+      this.errors.set(id, (err as Error).message)
+      throw err
+    } finally {
+      this.aborts.delete(id)
+      await rm(archive, { force: true }).catch(() => undefined)
+      this.setTask(id, null)
+    }
+  }
+
+  private logFile(id: string): string {
+    const dir = join(app.getPath('userData'), 'logs')
+    mkdirSync(dir, { recursive: true })
+    return join(dir, `provider-${id}.log`)
+  }
+
+  cancel(id: string): void {
+    this.aborts.get(id)?.abort()
+  }
+
+  async uninstall(id: string): Promise<void> {
+    const c = this.config(id)
+    if (this.tasks.has(id)) throw new Error('Espere a tarefa atual terminar.')
+    const dir = this.portDir(id)
+    if (!isInside(dir, this.portsDir)) throw new Error('Pasta do provider fora da pasta dos ports.')
+    this.setTask(id, { kind: 'remove', fraction: null, done: 0, total: 0, tag: null })
+    try {
+      // remover apaga a pasta inteira, saves junto: guarda antes
+      await this.snapshot(c, 'remove', 'antes de remover')
+      await rm(dir, { recursive: true, force: true })
+      await rm(this.manifestFile(id), { force: true })
+      const installed = { ...this.persisted.installed }
+      delete installed[id]
+      this.save({ installed })
+      this.errors.delete(id)
+    } catch (err) {
+      this.errors.set(id, `Não consegui remover: ${(err as Error).message}`)
+      throw err
+    } finally {
+      this.setTask(id, null)
+    }
+  }
+
+  folderOf(id: string): string {
+    this.config(id)
+    return this.portDir(id)
+  }
+
+  async play(option = 0): Promise<void> {
+    if (!this.hooks.gameReady()) throw new Error('O jogo ainda não está pronto.')
+    const id = this.selectedId
+    if (!id) throw new Error('Escolha um provider.')
+    const c = this.config(id)
+    const installed = this.installedOf(id)
+    if (!installed) throw new Error(`Instale ${c.name} antes de jogar.`)
+    const { ctx, env } = this.env(c, installed.tag)
+    let action: ProviderAction
+    try {
+      const chosen = c.play[option]
+      if (!chosen) throw new Error('Forma de jogar inválida.')
+      action = expandAction(chosen, ctx)
+      this.errors.delete(id)
+      // preparo rápido antes de abrir (ex.: reapontar a pasta do jogo); erro aqui impede de jogar
+      for (const pre of c.beforePlay.filter((a) => this.gpuMatches(a.gpu))) {
+        const what = `Preparo de ${c.name}`
+        let code: number
+        try {
+          code = await this.runStep(expandAction(pre, ctx), env, id, what)
+        } catch (err) {
+          if (!pre.optional) throw err
+          code = -1
+        }
+        if (code !== 0 && !pre.optional) throw new Error(`${what} terminou com erro (código ${code}). Detalhes em ${this.logFile(id)}`)
+      }
+      await runDetached(action, env, `Jogar com ${c.name}`)
+    } catch (err) {
+      this.errors.set(id, (err as Error).message)
+      this.emit(true)
+      throw err
+    }
+    this.emit(true)
+  }
+}

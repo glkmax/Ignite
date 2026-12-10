@@ -1,0 +1,440 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron as electron, expect, test } from '@playwright/test'
+
+/**
+ * Providers de ponta a ponta contra um GitHub simulado local:
+ * releases → pasta dos ports → download do zip → extração → setup → jogar → atualizar → remover.
+ */
+
+const root = mkdtempSync(join(tmpdir(), 'launcher-providers-'))
+const dl = join(root, 'downloads')
+mkdirSync(dl)
+
+/** Monta o zip de uma release com uma pasta na raiz (como o GitHub costuma ter). */
+function makeZip(name: string, files: Record<string, string>): void {
+  const src = join(root, 'src', name)
+  mkdirSync(join(src, name), { recursive: true })
+  for (const [f, body] of Object.entries(files)) writeFileSync(join(src, name, f), body)
+  execFileSync(join(process.env.SystemRoot || 'C:\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', join(dl, `${name}.zip`), '-C', src, name])
+}
+
+// jogar.bat grava quem abriu e qual versão, para o teste conferir
+const playBat = '@echo off\r\necho %LAUNCHER_PORT_ID% %LAUNCHER_PORT_VERSION%> "%LAUNCHER_GAME_DIR%\\jogou.txt"\r\n'
+makeZip('p1-v1.0.0', { 'jogar.bat': playBat, 'versao.txt': '1.0.0' })
+makeZip('p1-v1.1.0', { 'jogar.bat': playBat, 'versao.txt': '1.1.0', 'novo.dll': 'só na 1.1.0' })
+makeZip('p2-v2.0.0', {
+  'jogar.bat': playBat,
+  'setup.ps1': 'Set-Content -Path (Join-Path $env:LAUNCHER_PORT_DIR "setup-ok.txt") -Value $env:LAUNCHER_PORT_VERSION\r\n'
+})
+
+let base = ''
+const rel = (tag: string, zip: string, date: string, prerelease = false, body = ''): object => ({
+  tag_name: tag,
+  name: tag,
+  prerelease,
+  draft: false,
+  published_at: date,
+  body,
+  html_url: `https://github.com/teste/x/releases/tag/${tag}`,
+  assets: [{ name: `${zip}.zip`, browser_download_url: `${base}/dl/${zip}.zip`, size: readFileSync(join(dl, `${zip}.zip`)).length }]
+})
+const releases: Record<string, () => object[]> = {
+  'teste/p1': () => [rel('v1.2.0-beta', 'p1-v1.1.0', '2026-05-01T00:00:00Z', true), rel('v1.0.0', 'p1-v1.0.0', '2026-01-01T00:00:00Z')],
+  'teste/p2': () => [rel('v2.0.0', 'p2-v2.0.0', '2026-02-01T00:00:00Z')],
+  // release que declara um arquivo maior que qualquer disco: a instalação precisa recusar antes de baixar
+  'teste/gigante': () => [{ ...rel('v9.0.0', 'p2-v2.0.0', '2026-02-01T00:00:00Z'), assets: [{ name: 'g.zip', browser_download_url: `${base}/dl/p2-v2.0.0.zip`, size: 4e15 }] }]
+}
+let p1Published = false // vira true no meio do teste: "sai" a v1.1.0
+/** repositórios consultados no GitHub simulado, em ordem */
+const pedidosGithub: string[] = []
+
+// changelog bilíngue como o das releases reais (inglês primeiro, "Novidades" em português depois)
+const NOTAS_V110 = [
+  '**Português abaixo.**',
+  '',
+  "## What's new in 1.1.0",
+  '- **Faster** first start',
+  '',
+  '## Novidades da 1.1.0',
+  '- **Primeira abertura mais rápida**',
+  '- Corrige o travamento `0x887A0005`',
+  '  - em placas de 8 GB',
+  '- [Relatório](https://github.com/teste/p1/issues/1)'
+].join('\n')
+const notasMuitos = (n: string): string =>
+  [`## O que mudou no port ${n}`, '', `- **Correção** de áudio no port ${n}`, '- Menos memória: `stream_budget` automático', '', '> Atualize pelo launcher.', '', '<details>Full Changelog: https://github.com/muitos/x/compare/v2.9.0...v3.0.0</details>'].join('\n')
+
+let server: Server
+test.beforeAll(async () => {
+  server = createServer((req, res) => {
+    const url = req.url ?? ''
+    const m = url.match(/^\/repos\/([^/]+\/[^/]+)\/releases/)
+    if (m) pedidosGithub.push(m[1])
+    if (m && m[1].startsWith('muitos/')) {
+      const n = m[1].slice('muitos/'.length)
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify([rel('v3.0.0', 'p2-v2.0.0', '2026-11-01T00:00:00Z', false, notasMuitos(n)), rel('v2.9.0', 'p2-v2.0.0', '2026-10-01T00:00:00Z', false, '')]))
+    }
+    if (m) {
+      const list = releases[m[1]]
+      if (!list) return res.writeHead(404).end('{"message":"Not Found"}')
+      const out = list()
+      if (m[1] === 'teste/p1' && p1Published) out.unshift(rel('v1.1.0', 'p1-v1.1.0', '2026-06-01T00:00:00Z', false, NOTAS_V110))
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify(out))
+    }
+    const d = url.match(/^\/dl\/(.+\.zip)$/)
+    if (d && existsSync(join(dl, d[1]))) {
+      const body = readFileSync(join(dl, d[1]))
+      res.writeHead(200, { 'content-type': 'application/zip', 'content-length': body.length })
+      return res.end(body)
+    }
+    res.writeHead(404).end()
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+})
+test.afterAll(() => server.close())
+
+test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', async () => {
+  test.setTimeout(90_000)
+  const game = join(root, 'jogo')
+  mkdirSync(game)
+  writeFileSync(join(game, 'game_scarlett_master.exe'), '')
+  const ports = join(root, 'meus-ports')
+  const providersFile = join(root, 'providers.json')
+  writeFileSync(
+    providersFile,
+    JSON.stringify({
+      providers: [
+        { id: 'p1', name: 'Port Um', description: 'Joga por .bat', repo: 'teste/p1', saves: '{port}/data/saves', beforePlay: { ini: '{port}/launcher.ini', set: { game_dir: '{game}' } }, play: '{port}\\jogar.bat' },
+        { id: 'p2', name: 'Port Dois', repo: 'teste/p2', saves: '{port}\\data\\saves', setup: '{port}\\setup.ps1', play: [{ label: 'Series X', run: '{port}\\jogar.bat' }, { label: 'Series S', run: '{port}\\jogar.bat' }] },
+        { id: 'p3', name: 'Port Tres', repo: 'teste/nao-existe', play: '{port}\\x.exe' },
+        { id: 'p4', name: 'Port Gigante', repo: 'teste/gigante', play: '{port}\\jogar.bat' }
+      ]
+    })
+  )
+  const userData = mkdtempSync(join(tmpdir(), 'launcher-e2e-'))
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${userData}`],
+    env: { ...process.env, LAUNCHER_PROVIDERS_FILE: providersFile, LAUNCHER_GITHUB_API: base } as Record<string, string>
+  })
+  const page = await app.firstWindow()
+  await page.waitForSelector('.comando')
+  const fase = (): Promise<string | null> => page.locator('.palco').getAttribute('data-fase')
+  const row = (name: string) => page.locator('.provider', { hasText: name })
+
+  // jogo já instalado → segunda tela
+  await app.evaluate(({ dialog }, d) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as unknown as typeof dialog.showOpenDialog
+  }, game)
+  await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
+  await expect.poll(fase).toBe('ready')
+  await expect(page.locator('.provider')).toHaveCount(4)
+  // nada instalado: só o escolhido (o primeiro) é consultado; os outros esperam ser escolhidos
+  await expect.poll(() => pedidosGithub.includes('teste/p1')).toBe(true)
+  await page.waitForTimeout(600)
+  expect(pedidosGithub).not.toContain('teste/nao-existe')
+  expect(pedidosGithub).not.toContain('teste/p2')
+
+  // versões: linha do tempo, sem pre-release por padrão; a caixa mostra a beta
+  const versoes = page.getByRole('radiogroup', { name: 'Versão de Port Um' }).getByRole('radio')
+  await expect(versoes).toHaveCount(1)
+  await expect(versoes.first()).toBeChecked()
+  await expect(page.locator('.versao__tag')).toHaveText(['v1.0.0'])
+  await page.getByLabel('Mostrar pre-releases').check()
+  await expect(versoes).toHaveCount(2)
+  await expect(page.locator('.versao', { hasText: 'v1.2.0-beta' })).toContainText('pre-release')
+  await page.getByLabel('Mostrar pre-releases').uncheck()
+
+  // primeiro Instalar pergunta a pasta dos ports num seletor de PASTA (não "Salvar como"), aberto já na sugestão
+  type Pedido = { defaultPath?: string; properties?: string[]; existia?: boolean }
+  const responder = (escolha: string): Promise<void> =>
+    app.evaluate(({ dialog }, d) => {
+      const g = globalThis as unknown as { pedidos: Pedido[] }
+      g.pedidos ??= []
+      dialog.showOpenDialog = (async (_w: unknown, o: Pedido) => {
+        const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs')
+        g.pedidos.push({ ...o, existia: !!o.defaultPath && fs.existsSync(o.defaultPath) })
+        return { canceled: false, filePaths: [d] }
+      }) as unknown as typeof dialog.showOpenDialog
+    }, escolha)
+  // escolher a pasta do jogo é recusado (os ports se misturariam aos arquivos dele)
+  await responder(game)
+  await page.locator('.cta').click()
+  await expect(page.getByText('Escolha uma pasta fora da pasta do jogo.')).toBeVisible()
+  await expect(row('Port Um')).toContainText('Não instalado')
+  await responder(ports)
+  await page.locator('.cta').click()
+  await expect(row('Port Um')).toContainText('v1.0.0 instalada', { timeout: 20_000 })
+  const pedidos = await app.evaluate(() => (globalThis as unknown as { pedidos: Pedido[] }).pedidos)
+  expect(pedidos[0].properties).toContain('openDirectory')
+  expect(pedidos[0].defaultPath).toMatch(/ports$/)
+  expect(pedidos[0].existia).toBe(true) // criada antes, para o seletor abrir dentro dela
+  expect(readFileSync(join(ports, 'p1', 'versao.txt'), 'utf8')).toBe('1.0.0') // pasta da raiz do zip foi achatada
+
+  // jogar roda o script do provider escolhido
+  await expect(page.locator('.cta')).toHaveText(/Jogar/)
+  await page.locator('.cta').click()
+  await expect.poll(() => (existsSync(join(game, 'jogou.txt')) ? readFileSync(join(game, 'jogou.txt'), 'utf8').trim() : '')).toBe('p1 v1.0.0')
+  // antes de jogar, o .ini do port aponta para a pasta do jogo
+  expect(readFileSync(join(ports, 'p1', 'launcher.ini'), 'utf8')).toBe(`game_dir = ${game}\r\n`)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
+
+  // sai versão nova: avisa, não instala sozinho; atualizar mantém arquivo do jogador
+  writeFileSync(join(ports, 'p1', 'meu-save.txt'), 'progresso')
+  p1Published = true
+  await page.getByRole('button', { name: 'Verificar' }).click()
+  await expect(row('Port Um')).toContainText('nova: v1.1.0')
+  expect(readFileSync(join(ports, 'p1', 'versao.txt'), 'utf8')).toBe('1.0.0')
+  // changelog da versão nova: parte em português primeiro, markdown formatado (sem ** à mostra)
+  const nova = page.locator('.versao', { hasText: 'v1.1.0' })
+  await expect(nova).toHaveAttribute('data-nova', 'true')
+  await expect(page.locator('.versoes__topo')).toContainText('1 nova desde a v1.0.0')
+  await expect(nova.locator('.md strong').first()).toHaveText('Primeira abertura mais rápida')
+  await expect(nova.locator('.md code')).toHaveText('0x887A0005')
+  await expect(nova.locator('.md a')).toHaveAttribute('href', 'https://github.com/teste/p1/issues/1')
+  await expect(nova.locator('.md')).not.toContainText('**')
+  await nova.getByRole('button', { name: 'Original' }).click()
+  await expect(nova.locator('.md')).toContainText('Faster')
+  await nova.getByRole('button', { name: 'Em português' }).click()
+  const slot1 = join(ports, 'p1', 'data', 'saves', 'slot1.sav')
+  mkdirSync(join(slot1, '..'), { recursive: true })
+  writeFileSync(slot1, 'progresso na 1.0.0')
+  await page.getByRole('button', { name: 'Atualizar para v1.1.0' }).click()
+  await expect(row('Port Um')).toContainText('v1.1.0 instalada', { timeout: 20_000 })
+  expect(readFileSync(join(ports, 'p1', 'versao.txt'), 'utf8')).toBe('1.1.0')
+  expect(readFileSync(join(ports, 'p1', 'meu-save.txt'), 'utf8')).toBe('progresso')
+  expect(readFileSync(join(ports, 'p1', 'novo.dll'), 'utf8')).toBe('só na 1.1.0')
+  expect(readFileSync(slot1, 'utf8')).toBe('progresso na 1.0.0')
+
+  // voltar versão: pacote completo da antiga; sai o que só a nova trouxe; o que é do jogador e os saves ficam
+  writeFileSync(slot1, 'progresso na 1.1.0')
+  await page.locator('.versao', { hasText: 'v1.0.0' }).locator('.versao__topo').click()
+  await page.getByRole('button', { name: 'Voltar para v1.0.0' }).click()
+  await expect(row('Port Um')).toContainText('v1.0.0 · nova: v1.1.0', { timeout: 20_000 })
+  expect(readFileSync(join(ports, 'p1', 'versao.txt'), 'utf8')).toBe('1.0.0')
+  expect(existsSync(join(ports, 'p1', 'novo.dll'))).toBe(false)
+  expect(readFileSync(join(ports, 'p1', 'meu-save.txt'), 'utf8')).toBe('progresso')
+  expect(readFileSync(slot1, 'utf8')).toBe('progresso na 1.1.0')
+
+  // aba Saves: cada troca de versão guardou uma cópia, com a versão de onde os saves vieram
+  await page.getByRole('tab', { name: 'Saves' }).click()
+  await expect(page.locator('.saves__titulo')).toHaveText('Saves de Port Um v1.0.0')
+  await expect(page.locator('.saves__meta')).toContainText('1 arquivo')
+  const antesDeVoltar = page.locator('.origem', { hasText: 'antes de voltar para v1.0.0' })
+  await expect(antesDeVoltar.locator('.origem__tag')).toHaveText('v1.1.0')
+  await expect(page.locator('.origem', { hasText: 'antes de atualizar para v1.1.0' }).locator('.origem__tag')).toHaveText('v1.0.0')
+  // trazer uma cópia pede confirmação e guarda os saves de agora antes de trocar
+  writeFileSync(slot1, 'save estragado')
+  await antesDeVoltar.getByRole('button', { name: 'Trazer' }).click()
+  await antesDeVoltar.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.locator('.saves__aviso')).toContainText('Os que estavam aqui viraram uma cópia')
+  expect(readFileSync(slot1, 'utf8')).toBe('progresso na 1.1.0')
+  await expect(page.locator('.origem', { hasText: 'antes de trazer saves de cópia de Port Um v1.1.0' })).toBeVisible()
+  // guardar cópia à mão
+  await page.getByRole('button', { name: 'Guardar cópia' }).click()
+  await expect(page.locator('.origem', { hasText: 'guardada por você' })).toBeVisible()
+  await page.getByRole('tab', { name: /Versões/ }).click()
+
+  // provider com setup em PowerShell
+  await row('Port Dois').click()
+  await expect(page.locator('.cta')).toBeEnabled() // versões chegam ao escolher
+  await page.locator('.cta').click()
+  await expect(row('Port Dois')).toContainText('v2.0.0 instalada', { timeout: 30_000 })
+  expect(readFileSync(join(ports, 'p2', 'setup-ok.txt'), 'utf8').trim()).toBe('v2.0.0')
+  await expect(page.locator('.cta')).toHaveText([/Series X/, /Series S/])
+  await page.getByRole('button', { name: 'Series S' }).click()
+  await expect.poll(() => readFileSync(join(game, 'jogou.txt'), 'utf8').trim()).toBe('p2 v2.0.0')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
+
+  // levar os saves de um port para outro
+  await page.getByRole('tab', { name: 'Saves' }).click()
+  await expect(page.locator('.saves__titulo')).toHaveText('Nenhum save ainda')
+  // a pasta de saves nasce com a instalação (dá para abrir antes de jogar); sem save, nada para guardar
+  expect(existsSync(join(ports, 'p2', 'data', 'saves'))).toBe(true)
+  await expect(page.getByRole('button', { name: 'Guardar cópia' })).toHaveCount(0)
+  await app.evaluate(({ shell }) => {
+    const g = globalThis as unknown as { abertas: string[] }
+    g.abertas = []
+    shell.openPath = (async (p: string) => (g.abertas.push(p), '')) as typeof shell.openPath
+  })
+  await page.getByRole('button', { name: 'Abrir pasta' }).click()
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { abertas: string[] }).abertas)).toEqual([join(ports, 'p2', 'data', 'saves')])
+  const deUm = page.locator('.origem', { hasText: 'atuais' })
+  await expect(deUm).toContainText('Port Um')
+  await deUm.getByRole('button', { name: 'Trazer' }).click()
+  await deUm.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.locator('.saves__titulo')).toHaveText('Saves de Port Dois v2.0.0')
+  await expect(page.locator('.saves__aviso')).toHaveText('Saves de Port Um v1.0.0 trazidos para Port Dois.')
+  expect(readFileSync(join(ports, 'p2', 'data', 'saves', 'slot1.sav'), 'utf8')).toBe('progresso na 1.1.0')
+  // port instalado fora do launcher: escolhe a pasta dele e o launcher acha data\saves lá dentro
+  const escolher = (d: string): Promise<void> =>
+    app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as unknown as typeof dialog.showOpenDialog
+    }, d)
+  await escolher(dl) // pasta sem saves: explica e não mexe
+  await page.getByRole('button', { name: 'De outra pasta' }).click()
+  await expect(page.locator('.ficha__erro')).toContainText('Não achei saves')
+  expect(readFileSync(join(ports, 'p2', 'data', 'saves', 'slot1.sav'), 'utf8')).toBe('progresso na 1.1.0')
+  const solto = join(root, 'Port-Solto-1.6.2')
+  mkdirSync(join(solto, 'data', 'saves'), { recursive: true })
+  writeFileSync(join(solto, 'data', 'saves', 'slot1.sav'), 'progresso do port solto')
+  await escolher(solto)
+  await page.getByRole('button', { name: 'De outra pasta' }).click()
+  await expect(page.locator('.saves__aviso')).toHaveText(`Saves de ${join(solto, 'data', 'saves')} trazidos para Port Dois. Os que estavam aqui viraram uma cópia.`)
+  await expect(page.locator('.ficha__erro')).toHaveCount(0)
+  expect(readFileSync(join(ports, 'p2', 'data', 'saves', 'slot1.sav'), 'utf8')).toBe('progresso do port solto')
+  await expect(page.locator('.origem', { hasText: `antes de trazer saves de ${join(solto, 'data', 'saves')}` })).toBeVisible()
+  await page.screenshot({ path: 'test-results/providers-saves.png' })
+  await page.getByRole('tab', { name: /Versões/ }).click()
+
+  // repositório inexistente: explica e não deixa instalar
+  await row('Port Tres').click()
+  await expect(page.locator('.ficha__erro')).toContainText('não encontrado')
+  await expect(row('Port Tres')).toContainText('Sem acesso às versões')
+  await expect(page.locator('.cta')).toBeDisabled()
+
+  // sem espaço no disco dos ports: recusa antes de baixar e explica
+  await row('Port Gigante').click()
+  await expect(page.locator('.cta')).toBeEnabled()
+  await page.locator('.cta').click()
+  await expect(page.locator('.ficha__erro')).toContainText('Pouco espaço')
+  await expect(row('Port Gigante')).toContainText('Falhou')
+  expect(existsSync(join(ports, 'p4'))).toBe(false)
+
+  // remover pede dois cliques e apaga só a pasta do provider
+  await row('Port Um').click()
+  await page.getByRole('button', { name: 'Remover' }).click()
+  await page.getByRole('button', { name: /Clique de novo/ }).click()
+  await expect(row('Port Um')).toContainText('Não instalado')
+  expect(existsSync(join(ports, 'p1'))).toBe(false)
+  expect(existsSync(join(ports, 'p2', 'jogar.bat'))).toBe(true)
+  // os saves do port removido ficaram numa cópia, fora da pasta dos ports
+  const copias = join(userData, 'saves', 'p1')
+  expect(readdirSync(copias).some((d) => readFileSync(join(copias, d, 'copia.json'), 'utf8').includes('antes de remover'))).toBe(true)
+
+  // tela de providers cabe em 1024x600 sem estouro e com alvos grandes
+  await row('Port Dois').click()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 600))
+  await page.waitForTimeout(400)
+  const problems = await page.evaluate(() => {
+    const out: string[] = []
+    const doc = document.documentElement
+    if (doc.scrollWidth > doc.clientWidth) out.push('rolagem horizontal')
+    if (doc.scrollHeight > doc.clientHeight) out.push('rolagem vertical')
+    for (const el of document.querySelectorAll<HTMLElement>('.cta, .titulo-jogo')) {
+      if (el.scrollWidth > el.clientWidth + 1) out.push(`estouro em .${el.className.split(' ')[0]}`)
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('.cena button, .cena label, .cena select')) {
+      const r = el.getBoundingClientRect()
+      if (r.width > 0 && r.height < 40) out.push(`alvo pequeno: ${el.textContent?.trim() || el.getAttribute('aria-label')} (${Math.round(r.height)}px)`)
+    }
+    const cena = document.querySelector('.cena')!.getBoundingClientRect()
+    const painel = document.querySelector('.comando')!.getBoundingClientRect()
+    if (painel.bottom > cena.bottom + 1) out.push('painel passa da janela')
+    // índice e ficha: começam e terminam na mesma linha
+    const r = (s: string): DOMRect => document.querySelector(s)!.getBoundingClientRect()
+    if (Math.abs(r('.indice__topo').top - r('.ficha__topo').top) > 1) out.push('topos desalinhados')
+    if (Math.abs(r('.indice__rodape').bottom - r('.ficha__rodape').bottom) > 1) out.push('rodapés desalinhados')
+    for (const el of document.querySelectorAll<HTMLElement>('.filtros, .filtro, .ficha__rodape .cta')) {
+      if (el.scrollWidth > el.clientWidth + 1) out.push(`estouro em ${el.className} "${el.textContent?.trim()}"`)
+    }
+    const ctas = [...document.querySelectorAll<HTMLElement>('.cta')]
+    if (ctas.length !== 2) out.push(`esperava 2 formas de jogar, há ${ctas.length}`)
+    // a linha do tempo precisa de espaço para ler: ao menos ~2 versões à vista
+    if (r('.linha-versoes').height < 120) out.push(`linha do tempo baixa demais (${Math.round(r('.linha-versoes').height)}px)`)
+    return out
+  })
+  await page.screenshot({ path: 'test-results/providers-1024x600.png' })
+  expect(problems).toEqual([])
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 720))
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: 'test-results/providers.png' })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1920, 1080))
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: 'test-results/providers-1920.png' })
+  await app.close()
+})
+
+test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog', async () => {
+  test.setTimeout(60_000)
+  const game = join(root, 'jogo-55')
+  mkdirSync(game)
+  writeFileSync(join(game, 'game_scarlett_master.exe'), '')
+  const providersFile = join(root, 'providers-55.json')
+  const many = Array.from({ length: 55 }, (_, i) => {
+    const n = String(i + 1).padStart(2, '0')
+    return { id: `m${n}`, name: `Port ${n}`, description: i === 36 ? 'Port com ação no áudio' : `Port número ${n}`, repo: `muitos/p${n}`, play: '{port}\jogar.bat' }
+  })
+  writeFileSync(providersFile, JSON.stringify({ providers: many }))
+  const antes = pedidosGithub.length
+  const userData = mkdtempSync(join(tmpdir(), 'launcher-e2e-'))
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${userData}`],
+    env: { ...process.env, LAUNCHER_PROVIDERS_FILE: providersFile, LAUNCHER_GITHUB_API: base, LAUNCHER_PORTS_DIR: join(root, 'ports-55') } as Record<string, string>
+  })
+  const page = await app.firstWindow()
+  await page.waitForSelector('.comando')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 600))
+  await app.evaluate(({ dialog }, d) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as unknown as typeof dialog.showOpenDialog
+  }, game)
+  await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
+  await expect(page.locator('.provider')).toHaveCount(55)
+  await expect(page.locator('.indice__topo')).toContainText('Ports 55')
+
+  // nada instalado: abrir o catálogo consulta só o escolhido, não os 55 (limite de 60/h do GitHub)
+  await expect(page.locator('.versao')).toHaveCount(2)
+  await page.waitForTimeout(800)
+  expect(pedidosGithub.slice(antes)).toEqual(['muitos/p01'])
+
+  // a página não rola: quem rola é a lista
+  const rolagem = await page.evaluate(() => {
+    const l = document.querySelector('.indice__lista')!
+    return { pagina: document.documentElement.scrollHeight > document.documentElement.clientHeight, lista: l.scrollHeight > l.clientHeight }
+  })
+  expect(rolagem).toEqual({ pagina: false, lista: true })
+
+  // "/" vai para a busca; busca sem acento acha pela descrição; Esc limpa
+  await page.keyboard.press('/')
+  await expect(page.getByLabel('Buscar port')).toBeFocused()
+  await page.keyboard.type('acao no audio')
+  await expect(page.locator('.provider')).toHaveCount(1)
+  await expect(page.locator('.provider')).toContainText('Port 37')
+  await page.locator('.provider', { hasText: 'Port 37' }).click()
+  await page.getByLabel('Buscar port').fill('zzz')
+  await expect(page.locator('.indice__vazio')).toHaveText('Nenhum port com "zzz".')
+  await page.getByLabel('Buscar port').press('Escape')
+  await expect(page.locator('.provider')).toHaveCount(55)
+  // o escolhido continua à vista na lista longa
+  await expect(page.locator('.provider[data-selecionado]')).toBeInViewport()
+
+  // escolhido → consulta na hora e mostra o changelog formatado (título, lista, código, citação, link)
+  await expect(page.locator('.ficha__nome')).toHaveText('Port 37')
+  const nota = page.locator('.versao', { hasText: 'v3.0.0' }).locator('.md')
+  await expect(nota.locator('h3')).toHaveText('O que mudou no port p37')
+  await expect(nota.locator('li strong')).toHaveText('Correção')
+  await expect(nota.locator('code')).toHaveText('stream_budget')
+  await expect(nota.locator('blockquote')).toHaveText('Atualize pelo launcher.')
+  await expect(nota.locator('a')).toHaveAttribute('href', 'https://github.com/muitos/x/compare/v2.9.0...v3.0.0')
+  await expect(nota).not.toContainText('<details>')
+  expect(pedidosGithub).toContain('muitos/p37')
+
+  // filtros
+  await page.locator('.filtro', { hasText: 'Instalados' }).click()
+  await expect(page.locator('.indice__vazio')).toHaveText('Nenhum port instalado ainda.')
+  await page.locator('.filtro', { hasText: 'Todos' }).click()
+  await expect(page.locator('.provider')).toHaveCount(55)
+
+  await page.screenshot({ path: 'test-results/catalogo-55-1024x600.png' })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 720))
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: 'test-results/catalogo-55.png' })
+  await app.close()
+})

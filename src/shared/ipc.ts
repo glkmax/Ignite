@@ -1,0 +1,286 @@
+/**
+ * Contrato tipado entre main, preload e renderer.
+ * Toda chamada invoke devolve Result<T>; eventos do main levam um único payload.
+ */
+
+export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
+
+export type Phase =
+  | 'unconfigured' // magnet vazio no game.config
+  | 'idle' // pronto para baixar
+  | 'resolving' // buscando metadados do magnet
+  | 'downloading'
+  | 'paused'
+  | 'postInstall' // rodando os passos depois do download
+  | 'ready' // pronto para jogar
+  | 'error'
+
+export interface ProgressInfo {
+  /** 0..1 */
+  fraction: number
+  completedBytes: number
+  totalBytes: number
+  /** bytes/s suavizado */
+  speed: number
+  /** segundos restantes; null = ainda calculando */
+  eta: number | null
+  peers: number
+  seeders: number
+}
+
+export interface StepInfo {
+  id: string
+  label: string
+  status: 'pending' | 'running' | 'done' | 'error'
+  /** 0..1 quando o passo reporta progresso próprio */
+  fraction?: number
+}
+
+/** Uma versão (release do GitHub) de um provider. */
+export interface ProviderVersion {
+  tag: string
+  name: string
+  publishedAt: string
+  prerelease: boolean
+  /** tamanho do arquivo que será baixado; null = a release não tem arquivo compatível */
+  size: number | null
+}
+
+export interface ProviderTask {
+  kind: 'download' | 'extract' | 'setup' | 'remove'
+  /** 0..1; null = sem como medir */
+  fraction: number | null
+  done: number
+  total: number
+  /** versão sendo instalada */
+  tag: string | null
+}
+
+export interface ProviderInfo {
+  id: string
+  name: string
+  description: string
+  repo: string
+  installed: { tag: string; name: string; publishedAt: string; prerelease: boolean } | null
+  /** todas as versões (a tela filtra pre-release pela caixa) */
+  versions: ProviderVersion[]
+  /** mais nova visível, respeitando a caixa de pre-release */
+  latestTag: string | null
+  updateAvailable: boolean
+  task: ProviderTask | null
+  /** nomes dos botões de jogar (um só = "Jogar") */
+  playOptions: string[]
+  /** erro da última ação (instalar, jogar, remover) */
+  error: string | null
+  /** erro ao consultar o GitHub */
+  releasesError: string | null
+  /** consultando as releases deste provider agora */
+  fetching: boolean
+  /** quando as versões foram consultadas (ms); null = nunca */
+  checkedAt: number | null
+  /** o providers.json declara a pasta de saves deste port */
+  hasSaves: boolean
+}
+
+/** Resumo de uma pasta de saves. */
+export interface SaveSummary {
+  files: number
+  size: number
+  /** última alteração (ms) */
+  modifiedAt: number | null
+}
+
+/** Por que a cópia foi guardada. */
+export type SaveReason = 'manual' | 'update' | 'rollback' | 'remove' | 'restore'
+
+/** Cópia guardada dos saves de um port, numa versão. */
+export interface SaveCopy extends SaveSummary {
+  /** "<id do port>/<pasta>" */
+  key: string
+  portId: string
+  portName: string
+  /** versão do port quando os saves foram guardados */
+  tag: string | null
+  createdAt: number
+  reason: SaveReason
+  /** ex.: "antes de voltar para v1.0.0" */
+  note: string
+}
+
+/** Saves atuais de outro port instalado. */
+export interface SaveSource extends SaveSummary {
+  portId: string
+  portName: string
+  tag: string | null
+}
+
+/** Tudo o que a aba Saves de um port mostra. */
+export interface SavesOverview {
+  /** pasta de saves relativa à pasta do port; null = não declarada */
+  path: string | null
+  /** saves atuais deste port; null = ainda não há */
+  current: SaveSummary | null
+  /** outros ports instalados que têm saves */
+  others: SaveSource[]
+  /** cópias guardadas (de todos os ports), mais nova primeiro */
+  copies: SaveCopy[]
+}
+
+/** De onde trazer saves: os atuais de outro port ou uma cópia guardada. */
+export type SaveFrom = { port: string } | { copy: string }
+
+/** Uma versão com o texto da release (changelog). Vem sob demanda: não vai no estado. */
+export interface ReleaseNote {
+  tag: string
+  name: string
+  publishedAt: string
+  prerelease: boolean
+  /** markdown do GitHub; a tela mostra como texto formatado, sem HTML */
+  notes: string
+}
+
+export interface ProvidersState {
+  list: ProviderInfo[]
+  selected: string | null
+  showPrerelease: boolean
+  /** pasta onde os ports são instalados */
+  portsDir: string
+  /** false = ainda não perguntou (vai perguntar no primeiro Instalar) */
+  portsDirChosen: boolean
+  checking: boolean
+  /** providers.json com erro */
+  configError: string | null
+}
+
+export interface LauncherState {
+  phase: Phase
+  gameName: string
+  tagline: string
+  installDir: string
+  progress: ProgressInfo | null
+  steps: StepInfo[]
+  error: string | null
+  /** limite de download em KiB/s; 0 = sem limite */
+  speedLimitKiB: number
+  videoCredit: { label: string; url: string | null }
+  /** nome do executável procurado em "Já tenho o jogo" */
+  executableName: string
+  /** jogo veio de uma pasta existente (sem download) */
+  adopted: boolean
+  /** tamanho do download: exato (torrent ou xl do magnet) ou estimado (game.config) */
+  size: { bytes: number; exact: boolean } | null
+  providers: ProvidersState
+}
+
+/** Estado do jogo (DownloadManager); o main junta os providers antes de enviar. */
+export type GameState = Omit<LauncherState, 'providers'>
+
+export interface DiskInfo {
+  dir: string
+  freeBytes: number
+}
+
+/** Canais invoke: renderer → main. */
+export interface InvokeMap {
+  'state:get': { args: []; ret: LauncherState }
+  'download:start': { args: []; ret: void }
+  'download:pause': { args: []; ret: void }
+  'download:resume': { args: []; ret: void }
+  'download:cancel': { args: []; ret: void }
+  'download:chooseDir': { args: []; ret: string | null }
+  'download:setSpeedLimit': { args: [kib: number]; ret: void }
+  /** option = qual forma de jogar do provider (índice em playOptions) */
+  'game:play': { args: [option?: number]; ret: void }
+  /** "Já tenho o jogo": escolhe a pasta com o executável e pula o download */
+  'game:locate': { args: []; ret: string | null }
+  /** desvincula a instalação atual (não apaga arquivos) */
+  'game:forget': { args: []; ret: void }
+  'game:openFolder': { args: []; ret: void }
+  'window:minimize': { args: []; ret: void }
+  /** alterna maximizar/restaurar */
+  'window:maximize': { args: []; ret: void }
+  'window:close': { args: []; ret: void }
+  'shell:openCredit': { args: []; ret: void }
+  'provider:select': { args: [id: string]; ret: void }
+  /** instala a versão `tag` (null = mais nova visível); também serve para atualizar */
+  'provider:install': { args: [id: string, tag: string | null]; ret: void }
+  'provider:cancel': { args: [id: string]; ret: void }
+  'provider:uninstall': { args: [id: string]; ret: void }
+  'provider:openFolder': { args: [id: string]; ret: void }
+  'provider:check': { args: []; ret: void }
+  'provider:setPrerelease': { args: [show: boolean]; ret: void }
+  /** changelog das versões do provider (mais nova primeiro); consulta o GitHub se ainda não tiver */
+  'provider:notes': { args: [id: string]; ret: ReleaseNote[] }
+  /** abre no navegador a página da release (tag) ou do repositório (null); só github.com */
+  'provider:openPage': { args: [id: string, tag: string | null]; ret: void }
+  /** link de um changelog: abre no navegador do sistema, só https */
+  'shell:openLink': { args: [url: string]; ret: void }
+  'ports:chooseDir': { args: []; ret: string | null }
+  'ports:openDir': { args: []; ret: void }
+  'saves:overview': { args: [id: string]; ret: SavesOverview }
+  /** abre a pasta de saves do port no Explorer */
+  'saves:open': { args: [id: string]; ret: void }
+  /** guarda uma cópia dos saves atuais do port */
+  'saves:backup': { args: [id: string]; ret: SaveCopy | null }
+  /** troca os saves do port pelos de outro port ou de uma cópia (guarda os atuais antes) */
+  'saves:restore': { args: [id: string, from: SaveFrom]; ret: SaveCopy | null }
+  /** escolhe uma pasta (port instalado fora do launcher, ou a de saves) e traz os saves dela; null = cancelou */
+  'saves:importFolder': { args: [id: string]; ret: { from: string; saved: SaveCopy | null } | null }
+  'saves:deleteCopy': { args: [key: string]; ret: void }
+  /** abre a pasta onde ficam as cópias */
+  'saves:openCopies': { args: []; ret: void }
+}
+
+/** Canais de evento: main → renderer. */
+export interface EventMap {
+  'state:changed': LauncherState
+  'download:progress': ProgressInfo
+}
+
+export type InvokeChannel = keyof InvokeMap
+export type EventChannel = keyof EventMap
+
+export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
+  'state:get',
+  'download:start',
+  'download:pause',
+  'download:resume',
+  'download:cancel',
+  'download:chooseDir',
+  'download:setSpeedLimit',
+  'game:play',
+  'game:locate',
+  'game:forget',
+  'game:openFolder',
+  'window:minimize',
+  'window:maximize',
+  'window:close',
+  'shell:openCredit',
+  'provider:select',
+  'provider:install',
+  'provider:cancel',
+  'provider:uninstall',
+  'provider:openFolder',
+  'provider:check',
+  'provider:setPrerelease',
+  'provider:notes',
+  'provider:openPage',
+  'shell:openLink',
+  'ports:chooseDir',
+  'ports:openDir',
+  'saves:overview',
+  'saves:open',
+  'saves:backup',
+  'saves:restore',
+  'saves:importFolder',
+  'saves:deleteCopy',
+  'saves:openCopies'
+] as const
+
+export interface LauncherAPI {
+  invoke<C extends InvokeChannel>(
+    channel: C,
+    ...args: InvokeMap[C]['args']
+  ): Promise<Result<InvokeMap[C]['ret']>>
+  on<C extends EventChannel>(channel: C, cb: (payload: EventMap[C]) => void): () => void
+}

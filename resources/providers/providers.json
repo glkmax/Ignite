@@ -1,0 +1,160 @@
+{
+  "providers": [
+    {
+      "id": "larp-nvidia",
+      "name": "Larp (NVIDIA)",
+      "description": "Port do LarpCity para placas NVIDIA (Windows). Series X ou Series S.",
+      "repo": "larpcity/larp",
+      "gpu": "nvidia",
+      "asset": "larp-*-windows-FULL.zip",
+      "updateAsset": "larp-*-windows-UPDATE.zip",
+      "preserve": [
+        "data",
+        "options.ini",
+        "controls.ini",
+        "game-dir.txt",
+        "cache",
+        "mods"
+      ],
+      "saves": "{port}/data/7952987A/saves",
+      "setup": [
+        {
+          "run": "{port}/bin/configure.ps1",
+          "args": [
+            "-GameDir",
+            "{game}"
+          ]
+        },
+        {
+          "run": "{port}/bin/larp.exe",
+          "args": [
+            "nv-profile",
+            "--mb",
+            "2048"
+          ],
+          "admin": true,
+          "optional": true,
+          "once": true
+        },
+        {
+          "run": "{port}/2b-Optional-Defender-Exclusion-RunAsAdmin.bat",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "beforePlay": {
+        "run": "{port}/bin/configure.ps1",
+        "args": [
+          "-GameDir",
+          "{game}"
+        ]
+      },
+      "play": [
+        {
+          "label": "Series X",
+          "run": "{port}/series-x.cmd",
+          "console": true
+        },
+        {
+          "label": "Series S",
+          "run": "{port}/series-s.cmd",
+          "console": true
+        }
+      ]
+    },
+    {
+      "id": "larp-amd",
+      "name": "Larp (AMD)",
+      "description": "Port do LarpCity para placas AMD Radeon (Windows). Series X ou Series S.",
+      "repo": "larpcity/larp",
+      "gpu": "amd",
+      "asset": "larp-*-windows-amd-FULL.zip",
+      "updateAsset": "larp-*-windows-amd-UPDATE.zip",
+      "preserve": [
+        "data",
+        "options.ini",
+        "controls.ini",
+        "game-dir.txt",
+        "cache",
+        "mods"
+      ],
+      "saves": "{port}/data/7952987A/saves",
+      "setup": [
+        {
+          "run": "{port}/bin/configure.ps1",
+          "args": [
+            "-GameDir",
+            "{game}"
+          ]
+        },
+        {
+          "run": "{port}/2b-Optional-Defender-Exclusion-RunAsAdmin.bat",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "beforePlay": {
+        "run": "{port}/bin/configure.ps1",
+        "args": [
+          "-GameDir",
+          "{game}"
+        ]
+      },
+      "play": [
+        {
+          "label": "Series X",
+          "run": "{port}/series-x.cmd",
+          "console": true
+        },
+        {
+          "label": "Series S",
+          "run": "{port}/series-s.cmd",
+          "console": true
+        }
+      ]
+    },
+    {
+      "id": "clancy",
+      "name": "Clancy",
+      "description": "Port Clancy, com launcher próprio (gráficos, controles e pasta do jogo ficam nele). Serve em NVIDIA e AMD.",
+      "repo": "ka1qux/clancy-larp",
+      "asset": "Clancy-*.zip",
+      "preserve": [
+        "launcher.ini",
+        "data",
+        "cache",
+        "logs"
+      ],
+      "saves": "{port}/data/7952987A/saves",
+      "setup": [
+        {
+          "ini": "{port}/launcher.ini",
+          "set": {
+            "game_dir": "{game}"
+          }
+        },
+        {
+          "run": "{port}/bin/clancy.exe",
+          "args": [
+            "nv-profile",
+            "--mb",
+            "2048"
+          ],
+          "gpu": "nvidia",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "beforePlay": {
+        "ini": "{port}/launcher.ini",
+        "set": {
+          "game_dir": "{game}"
+        }
+      },
+      "play": "{port}/Clancy Launcher.exe"
+    }
+  ]
+}
