@@ -2,7 +2,7 @@
   "name": "game-launcher",
   "productName": "Ignite",
   "version": "1.0.1",
-  "description": "Launcher do jogo: download por magnet com aria2, pausa/retomada e vídeo de fundo.",
+  "description": "Portable Windows launcher that installs the game, manages its PC ports from GitHub releases and updates itself. An indexer and download automator only: it hosts, stores and shares no game files; downloads are at the user's own risk.",
   "private": true,
   "main": "./out/main/index.js",
   "author": "Launcher",
