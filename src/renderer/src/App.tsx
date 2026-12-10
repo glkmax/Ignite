@@ -70,7 +70,7 @@ export function App(): React.JSX.Element {
               <p className="subtitulo" data-erro={state.phase === 'error' || undefined} title={statusLine(state, progress, t.app)}>
                 {statusLine(state, progress, t.app)}
               </p>
-              {state.phase === 'unconfigured' && state.planProblem && (
+              {state.planProblem && (
                 <p className="aviso" role="alert">
                   {state.planProblem}
                 </p>

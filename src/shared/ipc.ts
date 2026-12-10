@@ -228,7 +228,7 @@ export interface LauncherState {
   executableName: string
   /** jogo veio de uma pasta existente (sem download) */
   adopted: boolean
-  /** sem link do jogo: o que há de errado com o install.json (onde procurou, erro de leitura); senão null */
+  /** sem link do jogo, ou jogo pronto sem conseguir ler o plano: o que há de errado com ele (onde procurou, erro de leitura); senão null */
   planProblem: string | null
   /** tamanho do download: exato (torrent ou xl do magnet) ou estimado (game.config) */
   size: { bytes: number; exact: boolean } | null

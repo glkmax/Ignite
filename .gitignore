@@ -15,3 +15,5 @@ data/
 
 # plano de instalação do jogo com links reais: fica só na máquina (formato em resources/game/LEIA-ME.md)
 resources/game/install.json
+# pasta local de quem faz o build (ver src/main/post-install/bundled-plan.ts); nunca no repositório
+privado/

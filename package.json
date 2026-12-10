@@ -1,7 +1,7 @@
 {
   "name": "game-launcher",
   "productName": "Ignite",
-  "version": "0.2.1",
+  "version": "1.0.0",
   "description": "Launcher do jogo: download por magnet com aria2, pausa/retomada e vídeo de fundo.",
   "private": true,
   "main": "./out/main/index.js",

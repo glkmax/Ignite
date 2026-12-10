@@ -8,7 +8,7 @@ import { TEST_MAGNET, type GameConfig } from '../../shared/game.config'
 import { t } from '../../shared/i18n'
 import type { GameState, Phase, ProgressInfo, StepInfo } from '../../shared/ipc'
 import { runPipeline } from '../post-install/pipeline'
-import { loadSteps, peekPlan, peekSteps, planFile, planProblem } from '../post-install/plan-file'
+import { loadSteps, peekPlan, peekSteps, planAvailable, planFile, planProblem } from '../post-install/plan-file'
 import { flushState, loadState, saveState, type PersistedState } from '../state'
 import { Aria2Process } from './aria2-process'
 import { STATUS_KEYS, type Aria2File, type Aria2Rpc, type Aria2Status } from './aria2-rpc'
@@ -46,6 +46,11 @@ export class DownloadManager {
   private steps: StepInfo[] = peekSteps().map((s) => ({ id: s.id, label: s.label, status: 'pending' }))
   /** função: o texto é gerado ao montar o estado, no idioma atual */
   private error: (() => string) | null = null
+  /**
+   * Jogo baixado, mas sem plano (sem install.json local e sem plano incluído): os passos esperam. Com o executável
+   * na pasta, fica pronto para jogar com um aviso; sem ele, erro com "tentar de novo". O plano chegando, segue.
+   */
+  private planWaiting = false
   private diskChecked = false
   private userPaused = false
   private cancelling = false
@@ -120,7 +125,7 @@ export class DownloadManager {
       videoCredit: { label: this.config.videoCredit.label(), url: this.config.videoCredit.url },
       executableName: basename(this.config.executable),
       adopted: this.persisted.adopted,
-      planProblem: this.phase === 'unconfigured' ? planProblem() : null,
+      planProblem: this.phase === 'unconfigured' || (this.planWaiting && this.phase === 'ready') ? planProblem() : null,
       size: this.size
     }
   }
@@ -144,11 +149,18 @@ export class DownloadManager {
   private watchPlan(): void {
     const file = planFile()
     unwatchFile(file)
-    watchFile(file, { interval: 1500 }, () => {
-      if (this.phase === 'unconfigured' && this.magnet) this.setPhase('idle')
-      else if (this.phase === 'idle' && !this.magnet) this.setPhase('unconfigured')
-      else if (this.phase === 'unconfigured') this.hooks.onState(this.getState())
-    })
+    watchFile(file, { interval: 1500 }, () => this.planChanged())
+  }
+
+  /** O plano mudou (install.json editado, criado ou apagado): mesma regra do watchPlan. */
+  planChanged(): void {
+    if (this.planWaiting && planAvailable() && (this.phase === 'ready' || this.phase === 'error')) {
+      void this.runPostInstall()
+      return
+    }
+    if (this.phase === 'unconfigured' && this.magnet) this.setPhase('idle')
+    else if (this.phase === 'idle' && !this.magnet) this.setPhase('unconfigured')
+    else if (this.phase === 'unconfigured') this.hooks.onState(this.getState())
   }
 
   async init(): Promise<void> {
@@ -621,6 +633,8 @@ export class DownloadManager {
 
   private async runPipelineSteps(signal: AbortSignal): Promise<void> {
     this.setPhase('postInstall')
+    if (!planAvailable()) return this.waitForPlan()
+    this.planWaiting = false
     try {
       await runPipeline(
         loadSteps(),
@@ -643,9 +657,24 @@ export class DownloadManager {
     }
   }
 
+  /** Sem plano para os passos: joga o que já está no disco, se der, e avisa; senão, erro com "tentar de novo". */
+  private waitForPlan(): void {
+    this.planWaiting = true
+    if (existsSync(join(this.installDir, this.config.executable))) {
+      this.error = null
+      this.setPhase('ready')
+    } else {
+      const msg = planProblem() ?? t().download.planMissing(planFile())
+      this.error = () => msg
+      this.setPhase('error')
+    }
+  }
+
   private async retry(): Promise<void> {
     this.error = null
-    if (this.persisted.download === 'complete') return this.runPostInstall()
+    if (this.persisted.download === 'complete') {
+      return this.runPostInstall()
+    }
     if (this.aria.running && this.gid) {
       // erro do aria2 (ex.: disco cheio) mantém o GID: tira e re-adiciona do disco
       await this.rpc().call('aria2.forceRemove', this.gid).catch(() => undefined)
