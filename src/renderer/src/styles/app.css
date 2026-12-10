@@ -553,6 +553,10 @@ p {
   flex-direction: column;
   gap: var(--e-4);
   padding: 0 var(--e-4) var(--e-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--linha-forte) transparent;
   background: var(--superficie);
   border-left: 1px solid var(--linha-forte);
   box-shadow: var(--sombra-gaveta);
@@ -569,7 +573,15 @@ p {
     transform var(--d-gaveta) var(--curva-gaveta),
     visibility 0s;
 }
+/* com a gaveta rolando, nada encolhe e o topo (com o botão de fechar) fica fixo */
+.gaveta > * {
+  flex-shrink: 0;
+}
 .gaveta__topo {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--superficie);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1520,4 +1532,48 @@ p {
   height: 16px;
   margin: 0;
   accent-color: var(--gv-pink);
+}
+
+/* ---------- convite de apoio ---------- */
+.popup-escrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popup);
+  display: grid;
+  place-items: center;
+  padding: var(--e-4);
+  background: rgba(23, 0, 39, 0.7);
+}
+.popup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  width: min(440px, 100%);
+  padding: var(--e-4);
+  background: var(--superficie);
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--r-painel);
+  box-shadow: var(--sombra-gaveta);
+}
+.popup__fechar {
+  position: absolute;
+  top: var(--e-2);
+  right: var(--e-2);
+}
+.popup__texto {
+  margin: 0;
+  color: var(--tinta-2);
+  line-height: 1.5;
+}
+.popup__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+}
+.popup__aviso {
+  margin: 0;
+  padding-top: var(--e-2);
+  border-top: 1px solid var(--linha);
 }

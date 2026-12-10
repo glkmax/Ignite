@@ -219,3 +219,13 @@ test('com magnet de teste fica pronto para baixar e abre a gaveta', async () => 
   await expect(page.locator('.gaveta')).not.toHaveAttribute('data-aberta', 'true')
   await app.close()
 })
+
+test('ao abrir mostra o convite de apoio; Esc fecha', async () => {
+  const { app, page } = await launch({ LAUNCHER_NO_SUPPORT_POPUP: '0' })
+  const popup = page.locator('.popup')
+  await expect(popup).toContainText('Curtindo o Ignite?')
+  await expect(popup.getByRole('button', { name: /Me pague um café/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+  await app.close()
+})

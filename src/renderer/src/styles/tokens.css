@@ -119,6 +119,7 @@
   --z-palco: 10;
   --z-titulo: 20;
   --z-gaveta: 30;
+  --z-popup: 40;
 
   /* movimento */
   --curva: cubic-bezier(0.2, 0.8, 0.2, 1);

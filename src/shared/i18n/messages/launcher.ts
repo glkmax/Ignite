@@ -56,7 +56,12 @@ export const en = {
   speedLimitNote: 'Applies right away, even mid-download.',
   credits: 'Credits',
   aria2Note: 'Downloads handled by aria2 (GPLv2), run as a separate process.',
-  supportLink: 'Buy me a coffee'
+  supportLink: 'Buy me a coffee',
+  supportTitle: 'Enjoying Ignite?',
+  supportBody: 'Ignite is free and made by one person. If it is useful to you, buy me a coffee to help keep the project always up to date.',
+  supportLater: 'Maybe later',
+  disclaimer:
+    "Ignite does not host, store or share any game files. Not in this repository, not in its releases, not on any server of ours. Ignite is only an indexer and a download automator: it lists what's available and automates the download and installation steps on the user's own PC, from sources the user provides. What is downloaded, from where, and whether the user has the right to do so is entirely the user's own responsibility and risk."
 }
 
 export const ptBR: typeof en = {
@@ -113,5 +118,10 @@ export const ptBR: typeof en = {
   speedLimitNote: 'Vale na hora, inclusive com o download em andamento.',
   credits: 'Créditos',
   aria2Note: 'Download por aria2 (GPLv2), executado como processo separado.',
-  supportLink: 'Me pague um café'
+  supportLink: 'Me pague um café',
+  supportTitle: 'Curtindo o Ignite?',
+  supportBody: 'O Ignite é gratuito e feito por uma pessoa só. Se ele é útil para você, me pague um café e ajude a manter o projeto sempre atualizado.',
+  supportLater: 'Agora não',
+  disclaimer:
+    'O Ignite não hospeda, armazena nem compartilha nenhum arquivo do jogo. Nem neste repositório, nem nas releases, nem em qualquer servidor nosso. O Ignite é apenas um indexador e um automatizador de download: ele lista o que está disponível e automatiza as etapas de download e instalação no PC do próprio usuário, a partir de fontes fornecidas pelo usuário. O que é baixado, de onde, e se o usuário tem o direito de fazê-lo é de inteira responsabilidade e risco do usuário.'
 }

@@ -82,7 +82,8 @@ async function boot(): Promise<void> {
     ...game,
     providers: providers.getState(),
     ...localeState(),
-    appUpdate: updater.getState()
+    appUpdate: updater.getState(),
+    supportPopup: process.env.LAUNCHER_NO_SUPPORT_POPUP !== '1'
   })
   // o próprio launcher: confere as releases do GitHub e troca os arquivos ao reiniciar
   const updater: SelfUpdater = new SelfUpdater(() => send('state:changed', fullState()))

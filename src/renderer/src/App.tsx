@@ -5,6 +5,7 @@ import type { LauncherState, ProgressInfo } from '@shared/ipc'
 import { CommandBar } from './components/CommandBar'
 import { ProvidersPanel } from './components/ProvidersPanel'
 import { SettingsDrawer } from './components/SettingsDrawer'
+import { SupportPopup } from './components/SupportPopup'
 import { TitleBar } from './components/TitleBar'
 import { UpdateNotice } from './components/UpdateSection'
 import { VideoBackdrop } from './components/VideoBackdrop'
@@ -89,6 +90,7 @@ export function App(): React.JSX.Element {
             {catalogo ? <ProvidersPanel state={state} /> : <CommandBar state={state} />}
           </main>
           <SettingsDrawer state={state} />
+          {state.supportPopup && <SupportPopup />}
         </>
       )}
     </div>

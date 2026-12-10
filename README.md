@@ -129,9 +129,12 @@ src/shared      types and texts (i18n) shared by both sides
 resources       aria2, providers.json and the game install plan
 ```
 
-## Support
+<h2 align="center">☕ <a href="https://buymeacoffee.com/ignite.vi">BUY ME A COFFEE</a></h2>
 
-Ignite is free. If it's useful to you, you can [buy me a coffee](https://buymeacoffee.com/ignite.vi).
+<p align="center">
+  You can buy me a coffee to support and develop Ignite.<br>
+  Remember, Ignite is free and will always remain free!
+</p>
 
 ## Disclaimer
 

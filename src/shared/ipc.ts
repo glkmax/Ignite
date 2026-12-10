@@ -240,10 +240,12 @@ export interface LauncherState {
   /** idioma que o Windows indica (mostrado em "Automático (...)") */
   systemLocale: Locale
   appUpdate: AppUpdateState
+  /** mostra o convite para apoiar o projeto ao abrir (desligado nos testes) */
+  supportPopup: boolean
 }
 
 /** Estado do jogo (DownloadManager); o main junta os providers antes de enviar. */
-export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale' | 'appUpdate'>
+export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale' | 'appUpdate' | 'supportPopup'>
 
 export interface DiskInfo {
   dir: string
