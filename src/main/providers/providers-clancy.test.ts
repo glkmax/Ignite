@@ -18,7 +18,7 @@ describe('provider Clancy (providers.json real)', () => {
     expect(matchAsset(clancy.asset, 'Clancy-1.6.2.zip.sha256')).toBe(false)
   })
   it('joga pelo launcher próprio e só pede o shader heap em NVIDIA, uma vez, como admin', () => {
-    expect(clancy.play).toHaveLength(2) // launcher do Clancy + jogar direto
+    expect(clancy.play).toHaveLength(3) // launcher do Clancy + jogar direto em Series X e Series S
     expect(clancy.play[0].run).toBe('{port}/Clancy Launcher.exe')
     expect(clancy.setup).toEqual([
       expect.objectContaining({ ini: { file: '{port}/launcher.ini', set: { game_dir: '{game}' } }, run: '' }),

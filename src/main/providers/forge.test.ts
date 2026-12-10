@@ -123,15 +123,16 @@ describe('textos por idioma no providers.json (name, description, label)', () =>
 })
 
 describe('Clancy no providers.json real', () => {
-  it('dois botões: o launcher do Clancy e jogar direto (clancy.exe run <exe> --execute)', async () => {
+  it('três botões: o launcher do Clancy e jogar direto em Series X ou S (clancy.exe run <exe> --execute --console ...)', async () => {
     const { expandAction } = await import('./config')
     const real = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
     const clancy = real.find((p) => p.id === 'clancy')!
-    expect(clancy.play.map((a) => a.label)).toEqual(['Launcher do Clancy', 'Jogar direto'])
+    expect(clancy.play.map((a) => a.label)).toEqual(['Launcher do Clancy', 'Series X', 'Series S'])
     const ctx = { game: 'D:\\Jogo', exe: 'D:\\Jogo\\game_scarlett_master.exe', port: 'D:\\ports\\clancy', ports: 'D:\\ports' }
     const direto = expandAction(clancy.play[1], ctx)
     expect(direto.run.replaceAll('\\', '/')).toBe('D:/ports/clancy/bin/clancy.exe')
-    expect(direto.args).toEqual(['run', 'D:\\Jogo\\game_scarlett_master.exe', '--execute'])
+    expect(direto.args).toEqual(['run', 'D:\\Jogo\\game_scarlett_master.exe', '--execute', '--console', 'series-x'])
+    expect(expandAction(clancy.play[2], ctx).args.slice(-2)).toEqual(['--console', 'series-s'])
     expect(expandAction(clancy.play[0], ctx).run.replaceAll('\\', '/')).toBe('D:/ports/clancy/Clancy Launcher.exe')
   })
 })

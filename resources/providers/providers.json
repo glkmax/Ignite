@@ -178,15 +178,27 @@
           "run": "{port}/Clancy Launcher.exe"
         },
         {
-          "label": {
-            "en": "Play directly",
-            "pt-BR": "Jogar direto"
-          },
+          "label": "Series X",
           "run": "{port}/bin/clancy.exe",
           "args": [
             "run",
             "{exe}",
-            "--execute"
+            "--execute",
+            "--console",
+            "series-x"
+          ],
+          "cwd": "{port}",
+          "console": true
+        },
+        {
+          "label": "Series S",
+          "run": "{port}/bin/clancy.exe",
+          "args": [
+            "run",
+            "{exe}",
+            "--execute",
+            "--console",
+            "series-s"
           ],
           "cwd": "{port}",
           "console": true
