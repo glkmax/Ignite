@@ -5,6 +5,10 @@
 Fica em `resources\game` dentro do launcher instalado. É relido a cada instalação (não precisa reabrir o launcher).
 Não faz parte deste repositório nem das releases: cada usuário fornece o seu.
 
+Para começar, copie o [`install.example.json`](install.example.json) para `install.json` e preencha com a sua
+própria fonte. O exemplo só tem links de exemplo (`example.com`) e o magnet vazio; mostra todos os tipos de passo,
+inclusive o `move` que põe o `game_scarlett_master.exe` na raiz da pasta do jogo.
+
 ```json
 {
   "steps": [
@@ -34,7 +38,7 @@ escolhida pelo jogador). Os demais rodam depois dele. Passo concluído é gravad
 Cada passo tem `id` (único, não mude depois de publicado) e `label` (texto na tela).
 
 ## Trocar a origem no futuro
-- Um único download no lugar do magnet: troque o 1º item por um passo `download`.
+- Por enquanto o 1º passo precisa ser o magnet: sem ele, o launcher mostra "link não configurado" e não instala.
 - Download dos .rar virar magnet: troque o `magnet` do 1º item e apague os passos `download`/`extract`.
 - (Ainda não existe `magnet` fora do 1º item — peça quando precisar.)
 

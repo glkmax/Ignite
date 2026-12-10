@@ -1,0 +1,42 @@
+{
+  "steps": [
+    {
+      "id": "game",
+      "label": "Downloading the game",
+      "type": "magnet",
+      "magnet": ""
+    },
+    {
+      "id": "extra-files",
+      "label": "Downloading extra files",
+      "type": "download",
+      "urls": [
+        "https://example.com/files/extra.part1.rar",
+        "https://example.com/files/extra.part2.rar"
+      ],
+      "to": "{game}/_launcher_tmp"
+    },
+    {
+      "id": "extract",
+      "label": "Extracting",
+      "type": "extract",
+      "archive": "{game}/_launcher_tmp/extra.part1.rar",
+      "to": "{game}/_launcher_tmp/extracted"
+    },
+    {
+      "id": "move-exe",
+      "label": "Moving the game executable",
+      "type": "move",
+      "from": "{game}/_launcher_tmp/extracted/game_scarlett_master.exe",
+      "to": "{game}/game_scarlett_master.exe"
+    },
+    {
+      "id": "cleanup",
+      "label": "Cleaning up",
+      "type": "delete",
+      "paths": [
+        "{game}/_launcher_tmp"
+      ]
+    }
+  ]
+}

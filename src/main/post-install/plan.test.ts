@@ -1,4 +1,5 @@
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parsePlan, resolveInGame } from './plan'
 import { fileNameFromUrl } from './steps/download'
@@ -45,5 +46,20 @@ describe('resolveInGame', () => {
 describe('fileNameFromUrl', () => {
   it('ignora a query do CDN', () => {
     expect(fileNameFromUrl('https://cdn.x/a/b/game.part1.rar?ex=1&hm=2')).toBe('game.part1.rar')
+  })
+})
+
+describe('install.example.json (o modelo que vai no repositório)', () => {
+  const plan = parsePlan(readFileSync(join(__dirname, '../../../resources/game/install.example.json'), 'utf8'))
+  it('é um plano válido, sem magnet e só com links de exemplo', () => {
+    expect(plan.magnet).toBe('')
+    expect(plan.steps.map((s) => s.type)).toEqual(['download', 'extract', 'move', 'delete'])
+    const step = plan.steps[0]
+    expect(step.type === 'download' && step.urls.every((u) => u.startsWith('https://example.com/'))).toBe(true)
+  })
+  it('move o game_scarlett_master.exe para a raiz da pasta do jogo, sem sair dela', () => {
+    const move = plan.steps.find((s) => s.type === 'move')!
+    expect(move.type === 'move' && resolveInGame('D:\\Jogo', move.to)).toBe(resolve('D:\\Jogo\\game_scarlett_master.exe'))
+    expect(move.type === 'move' && resolveInGame('D:\\Jogo', move.from).startsWith(resolve('D:\\Jogo'))).toBe(true)
   })
 })

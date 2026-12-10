@@ -5,6 +5,10 @@
 It lives in `resources\game` inside the installed launcher. It's read again on every install (no need to reopen the launcher).
 It isn't part of this repository or of the releases: each user supplies their own.
 
+To start, copy [`install.example.json`](install.example.json) to `install.json` and fill it in with your own
+source. The example only has placeholder links (`example.com`) and an empty magnet; it shows every step type,
+including the `move` that puts `game_scarlett_master.exe` at the root of the game folder.
+
 ```json
 {
   "steps": [
@@ -34,7 +38,7 @@ the folder the player picked). The others run after it. Finished steps are recor
 Each step has an `id` (unique; don't change it once published) and a `label` (text on screen).
 
 ## Changing the source later
-- A single download instead of the magnet: replace the first item with a `download` step.
+- The first step has to be the magnet for now: without one, the launcher shows "link not configured" and doesn't install.
 - The .rar downloads becoming a magnet: change the first item's `magnet` and delete the `download`/`extract` steps.
 - (There's no `magnet` outside the first item yet; ask for it when you need it.)
 
