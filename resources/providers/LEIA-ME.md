@@ -1,5 +1,7 @@
 # Providers (ports)
 
+> English reference: [docs/PROVIDERS.md](../../docs/PROVIDERS.md). Como contribuir um provider (issue ou PR): [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
 Cada provider é um repositório do GitHub. As versões são as **releases** dele. O launcher:
 
 - lista as releases e avisa quando sai uma versão nova (nunca atualiza sozinho: o jogador clica em Atualizar);
@@ -22,6 +24,7 @@ Pode editar com o launcher aberto: ele recarrega sozinho.
 | `name` | sim | nome na tela. Texto simples ou um por idioma (ver [Textos por idioma](#textos-por-idioma)) |
 | `description` | não | uma ou duas frases. Texto simples ou um por idioma |
 | `repo` | sim | `"dono/repositorio"` para o GitHub, ou o endereço https do repositório num servidor Gitea/Forgejo (ex.: `"https://git.gtahub.st/gamingwithhomie69/larpcity"`; pode colar o link da página de releases). Também aceita uma lista: `["larpcity/larp", "https://git.gtahub.st/gamingwithhomie69/larpcity"]` = o primeiro é o principal e os outros são reservas, na ordem; a reserva só é usada quando o anterior não carrega ou não tem nenhuma versão com o arquivo do port, e toda verificação tenta o principal primeiro de novo. Repositório público. Só baixa do próprio servidor do repositório. Se a release publica `SHA256SUMS.txt` ou `<arquivo>.sha256`, o launcher confere o arquivo baixado antes de extrair |
+| `gpu` | não | `"nvidia"` ou `"amd"`: o provider só aparece em PCs com essa placa de vídeo (continua aparecendo se já estiver instalado) |
 | `asset` | não | arquivo da release na **primeira** instalação; curinga `*` e `?`. Padrão `"*.zip"`. Aceita .zip, .7z e .tar.gz. Pacotes de outro sistema (`linux`, `macos`, `mac`, `osx` ou `darwin` no nome, entre `-`, `_` ou `.`) nunca entram, a menos que o curinga peça: `"Clancy-*.zip"` ignora `Clancy-1.7.0-linux.zip`, e uma release que só tem ele nem aparece na lista |
 | `updateAsset` | não | arquivo usado quando o provider **já está instalado** (ex.: o `...-UPDATE.zip`). Sem ele, usa sempre `asset` |
 | `preserve` | não | lista de arquivos/pastas que uma atualização nunca sobrescreve se já existirem (saves, configurações). Ex.: `["data", "options.ini"]` |
@@ -95,7 +98,7 @@ Marcadores (valem em `run`, `args`, `cwd` e `env`):
 Os scripts também recebem as variáveis `LAUNCHER_GAME_DIR`, `LAUNCHER_GAME_EXE`, `LAUNCHER_PORT_DIR`,
 `LAUNCHER_PORTS_DIR`, `LAUNCHER_PORT_ID` e `LAUNCHER_PORT_VERSION` (tag instalada).
 
-A saída do `setup` vai para `%APPDATA%\<launcher>\logs\provider-<id>.log`.
+A saída do `setup` e do `beforePlay` vai para `data\logs\provider-<id>.log`, ao lado do launcher.
 
 ## Limites do GitHub
 

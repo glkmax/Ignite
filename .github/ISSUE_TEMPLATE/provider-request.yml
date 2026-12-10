@@ -1,0 +1,79 @@
+name: Provider request
+description: Ask for a port to be added to Ignite
+title: "Provider: "
+labels: ["provider"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Fill in what you know; a maintainer will write and test the entry.
+        Prefer to do it yourself? See [CONTRIBUTING.md](https://github.com/glkmax/Ignite/blob/main/CONTRIBUTING.md) and [docs/PROVIDERS.md](https://github.com/glkmax/Ignite/blob/main/docs/PROVIDERS.md).
+  - type: input
+    id: name
+    attributes:
+      label: Port name
+      placeholder: My Port
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: Repository with the releases
+      description: GitHub (owner/name) or a Gitea/Forgejo address. It must be public. Add fallback repositories, if any, in the notes.
+      placeholder: owner/name or https://git.example.com/owner/name
+    validations:
+      required: true
+  - type: input
+    id: asset
+    attributes:
+      label: Release file to download
+      description: Name pattern of the full package (and of the update package, if different).
+      placeholder: MyPort-*.zip (update: MyPort-*-UPDATE.zip)
+    validations:
+      required: true
+  - type: textarea
+    id: play
+    attributes:
+      label: How to start it
+      description: Exe, script or launcher to run, with arguments. One line per button if there are several ways to play (e.g. Series X / Series S).
+      placeholder: |
+        Series X: bin\port.exe run <game exe> --console series-x
+        Series S: bin\port.exe run <game exe> --console series-s
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: First-time steps
+      description: Anything to run after installing or updating, or before each play (pointing at the game folder, admin steps, driver profiles…).
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: Graphics cards
+      options:
+        - Any
+        - NVIDIA only
+        - AMD only
+    validations:
+      required: true
+  - type: textarea
+    id: keep
+    attributes:
+      label: Saves and settings
+      description: Where the port keeps saves, and which files or folders an update must never overwrite.
+      placeholder: |
+        saves: data\7952987A\saves
+        keep: options.ini, data, cache
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Checksums published, known issues, links to the port's docs.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: The repository and its releases are public.
+          required: true
+        - label: I am the port's author or have its author's permission to list it.
