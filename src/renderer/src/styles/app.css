@@ -1228,7 +1228,8 @@ p {
   opacity: 0;
   pointer-events: none;
 }
-/* ponto: vazio = antiga; dourado = mais nova que a instalada; verde-água = instalada; rosa = escolhida */
+/* ponto: vazio = antiga; anel dourado vazio = mais nova que a instalada; verde-água = instalada;
+   rosa com miolo = escolhida (só ela tem miolo: anel com miolo lê como rádio marcado) */
 .versao__ponto {
   position: absolute;
   left: calc(var(--e-1) - var(--e-4) + 4px);
@@ -1241,7 +1242,6 @@ p {
 }
 .versao[data-nova] .versao__ponto {
   border-color: var(--gv-gold);
-  background: radial-gradient(circle, var(--gv-gold) 0 3px, var(--fundo) 4px 100%);
 }
 .versao[data-instalada] .versao__ponto {
   border-color: var(--ok);
