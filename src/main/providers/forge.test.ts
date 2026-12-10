@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseProvidersConfig, parseRepo } from './config'
-import { checksumFor, mapGithubReleases, pickChecksumAsset } from './releases'
+import { checksumAssets, checksumFor, mapGithubReleases, pickChecksumAsset } from './releases'
 import { setLocale } from '../../shared/i18n'
 
 describe('repositório fora do GitHub (Gitea/Forgejo)', () => {
@@ -23,13 +23,19 @@ describe('repositório fora do GitHub (Gitea/Forgejo)', () => {
       expect(parseRepo(bad)).toBeNull()
     expect(parseRepo('http://127.0.0.1:4000/a/b')?.source.kind).toBe('gitea')
   })
-  it('o Larp do providers.json real: GitHub principal, git.gtahub.st reserva; o Clancy só no GitHub', () => {
+  it('o Larp do providers.json real: GitHub principal, git.larpcity.xyz e git.gtahub.st reservas; o Clancy só no GitHub', () => {
     const real = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
     const by = Object.fromEntries(real.map((p) => [p.id, p.sources.map((s) => s.source)]))
     for (const id of ['larp-nvidia', 'larp-amd']) {
-      expect(by[id].map((s) => s.kind)).toEqual(['github', 'gitea'])
+      expect(by[id].map((s) => s.kind)).toEqual(['github', 'gitea', 'gitea'])
       expect(by[id][0].path).toBe('larpcity/larp')
-      expect(by[id][1]).toMatchObject({ origin: 'https://git.gtahub.st', path: 'gamingwithhomie69/larpcity' })
+      expect(by[id][1]).toMatchObject({ origin: 'https://git.larpcity.xyz', path: 'larpcity/larp' })
+      expect(by[id][2]).toMatchObject({ origin: 'https://git.gtahub.st', path: 'gamingwithhomie69/larpcity' })
+    }
+    for (const id of ['larp-neo-nvidia', 'larp-neo-amd']) {
+      expect(by[id].map((s) => s.kind)).toEqual(['github', 'gitea'])
+      expect(by[id][0].path).toBe('larpcity/larpcity-neo')
+      expect(by[id][1]).toMatchObject({ origin: 'https://git.larpcity.xyz', path: 'larpcity/larpcity-neo' })
     }
     expect(by.clancy.map((s) => s.kind)).toEqual(['github'])
   })
@@ -59,6 +65,12 @@ describe('soma SHA-256 da release', () => {
     expect(pickChecksumAsset(rel(['Clancy-1.6.2.zip', 'Clancy-1.6.2.zip.sha256']), 'Clancy-1.6.2.zip')?.name).toBe('Clancy-1.6.2.zip.sha256')
     expect(pickChecksumAsset(rel(['larp-FULL.zip', 'SHA256SUMS.txt']), 'larp-FULL.zip')?.name).toBe('SHA256SUMS.txt')
     expect(pickChecksumAsset(rel(['larp-FULL.zip']), 'larp-FULL.zip')).toBeNull()
+    // LarpCity Neo: um arquivo de somas por pacote
+    const neo = rel(['larpcity-neo-t6-windows-amd-FULL.zip', 'larpcity-neo-t6-windows-nvidia-FULL.zip', 'sha256-amd.txt', 'sha256.txt'])
+    expect(checksumAssets(neo, 'larpcity-neo-t6-windows-amd-FULL.zip').map((a) => a.name)).toEqual(['sha256-amd.txt', 'sha256.txt'])
+    const sums = '7f26eca0d2219733013378ad5270641dcea530711bb6adf8235ae0ec678a6362  larpcity-neo-t6-windows-nvidia-FULL.zip\n6b52fbb1a0f891acdb3f690442b13fd747c003d969cc11d44ce768eef6684ab0  LarpNeo/bin/larp.exe\n'
+    expect(checksumFor(sums, 'larpcity-neo-t6-windows-nvidia-FULL.zip', false)).toBe('7f26eca0d2219733013378ad5270641dcea530711bb6adf8235ae0ec678a6362')
+    expect(checksumFor(sums, 'larpcity-neo-t6-windows-amd-FULL.zip', false)).toBeNull()
   })
   it('lê o hash do arquivo certo na lista', () => {
     const sums = `${h}  larp-v1-windows-FULL.zip\r\n${h2} *larp-v1-windows-UPDATE.zip\n`

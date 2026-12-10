@@ -66,15 +66,21 @@ export function hasUpdate(installed: { tag: string; publishedAt: string } | null
 }
 
 /**
- * Arquivo de soma SHA-256 publicado junto: "<arquivo>.sha256" ou um SHA256SUMS(.txt). null = não há.
+ * Arquivos de soma SHA-256 publicados junto, na ordem em que vale tentar: "<arquivo>.sha256", um
+ * SHA256SUMS(.txt) e outros "sha256*.txt" (ex.: sha256.txt e sha256-amd.txt, um por pacote). Um arquivo
+ * de somas só serve se listar o nome do pacote (checksumFor).
  */
-export function pickChecksumAsset(release: ReleaseInfo, assetName: string): ReleaseAsset | null {
+export function checksumAssets(release: ReleaseInfo, assetName: string): ReleaseAsset[] {
   const low = (s: string): string => s.toLowerCase()
-  return (
-    release.assets.find((a) => low(a.name) === low(`${assetName}.sha256`)) ??
-    release.assets.find((a) => /^sha256sums(\.txt)?$/i.test(a.name)) ??
-    null
-  )
+  const own = release.assets.filter((a) => low(a.name) === low(`${assetName}.sha256`))
+  const sums = release.assets.filter((a) => /^sha256sums(\.txt)?$/i.test(a.name))
+  const other = release.assets.filter((a) => /^sha256[\w.-]*\.txt$/i.test(a.name) && !sums.includes(a))
+  return [...own, ...sums, ...other]
+}
+
+/** O primeiro de checksumAssets. null = não há. */
+export function pickChecksumAsset(release: ReleaseInfo, assetName: string): ReleaseAsset | null {
+  return checksumAssets(release, assetName)[0] ?? null
 }
 
 /**

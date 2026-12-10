@@ -9,6 +9,7 @@
       },
       "repo": [
         "larpcity/larp",
+        "https://git.larpcity.xyz/larpcity/larp",
         "https://git.gtahub.st/gamingwithhomie69/larpcity"
       ],
       "gpu": "nvidia",
@@ -78,6 +79,7 @@
       },
       "repo": [
         "larpcity/larp",
+        "https://git.larpcity.xyz/larpcity/larp",
         "https://git.gtahub.st/gamingwithhomie69/larpcity"
       ],
       "gpu": "amd",
@@ -123,6 +125,133 @@
         {
           "label": "Series S",
           "run": "{port}/series-s.cmd",
+          "console": true
+        }
+      ]
+    },
+    {
+      "id": "larp-neo-nvidia",
+      "name": "LarpCity Neo (NVIDIA)",
+      "description": {
+        "en": "Experimental C++ edition of LarpCity, for testers (NVIDIA cards). Separate from the regular Larp: its own folder, cache and saves. Series X or Series S.",
+        "pt-BR": "Edição experimental em C++ do LarpCity, para testadores (placas NVIDIA). Separada do Larp normal: pasta, cache e saves próprios. Series X ou Series S."
+      },
+      "repo": [
+        "larpcity/larpcity-neo",
+        "https://git.larpcity.xyz/larpcity/larpcity-neo"
+      ],
+      "gpu": "nvidia",
+      "asset": "larpcity-neo-*-windows-nvidia-FULL.zip",
+      "preserve": [
+        "LarpNeo/data",
+        "LarpNeo/cache",
+        "LarpNeo/logs",
+        "LarpNeo/options.ini",
+        "LarpNeo/controls.ini",
+        "LarpNeo/game-dir.txt",
+        "LarpNeo/mods"
+      ],
+      "saves": "{port}/LarpNeo/data/7952987A/saves",
+      "setup": [
+        {
+          "run": "{port}/LarpNeo/bin/configure.ps1",
+          "args": [
+            "-GameDir",
+            "{game}"
+          ]
+        },
+        {
+          "run": "{port}/LarpNeo/bin/larp.exe",
+          "args": [
+            "nv-profile",
+            "--mb",
+            "2048"
+          ],
+          "admin": true,
+          "optional": true,
+          "once": true
+        },
+        {
+          "run": "{port}/LarpNeo/2b-Optional-Defender-Exclusion-RunAsAdmin.bat",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "beforePlay": {
+        "run": "{port}/LarpNeo/bin/configure.ps1",
+        "args": [
+          "-GameDir",
+          "{game}"
+        ]
+      },
+      "play": [
+        {
+          "label": "Series X",
+          "run": "{port}/LarpNeo/series-x.cmd",
+          "console": true
+        },
+        {
+          "label": "Series S",
+          "run": "{port}/LarpNeo/series-s.cmd",
+          "console": true
+        }
+      ]
+    },
+    {
+      "id": "larp-neo-amd",
+      "name": "LarpCity Neo (AMD)",
+      "description": {
+        "en": "Experimental C++ edition of LarpCity, for testers (AMD Radeon cards). Separate from the regular Larp: its own folder, cache and saves. Series X or Series S.",
+        "pt-BR": "Edição experimental em C++ do LarpCity, para testadores (placas AMD Radeon). Separada do Larp normal: pasta, cache e saves próprios. Series X ou Series S."
+      },
+      "repo": [
+        "larpcity/larpcity-neo",
+        "https://git.larpcity.xyz/larpcity/larpcity-neo"
+      ],
+      "gpu": "amd",
+      "asset": "larpcity-neo-*-windows-amd-FULL.zip",
+      "preserve": [
+        "LarpNeo/data",
+        "LarpNeo/cache",
+        "LarpNeo/logs",
+        "LarpNeo/options.ini",
+        "LarpNeo/controls.ini",
+        "LarpNeo/game-dir.txt",
+        "LarpNeo/mods"
+      ],
+      "saves": "{port}/LarpNeo/data/7952987A/saves",
+      "setup": [
+        {
+          "run": "{port}/LarpNeo/bin/configure.ps1",
+          "args": [
+            "-GameDir",
+            "{game}"
+          ]
+        },
+        {
+          "run": "{port}/LarpNeo/2b-Optional-Defender-Exclusion-RunAsAdmin.bat",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "beforePlay": {
+        "run": "{port}/LarpNeo/bin/configure.ps1",
+        "args": [
+          "-GameDir",
+          "{game}"
+        ]
+      },
+      "play": [
+        {
+          "label": "Series X",
+          "run": "{port}/LarpNeo/series-x.cmd",
+          "console": true
+        },
+        {
+          "label": "Series S",
+          "run": "{port}/LarpNeo/series-s.cmd",
           "console": true
         }
       ]

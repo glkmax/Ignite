@@ -52,8 +52,9 @@ The ports folder is asked on the first install (default: `ports` next to the lau
 
 If the release file has a single folder at its root (common on GitHub), Ignite extracts what is inside it.
 
-**Checksums.** If the release also publishes `<file>.sha256` or a `SHA256SUMS(.txt)`, Ignite verifies the
-download before extracting. Publishing one is strongly recommended.
+**Checksums.** If the release also publishes `<file>.sha256`, a `SHA256SUMS(.txt)` or other `sha256*.txt`
+files (one per package, such as `sha256.txt` and `sha256-amd.txt`), Ignite verifies the download before
+extracting, with the file that lists the downloaded package's name. Publishing one is strongly recommended.
 
 ## Localized text
 

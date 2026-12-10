@@ -77,6 +77,8 @@ describe('"saves" no providers.json', () => {
     expect(real.map((p) => [p.id, p.saves])).toEqual([
       ['larp-nvidia', '{port}/data/7952987A/saves'],
       ['larp-amd', '{port}/data/7952987A/saves'],
+      ['larp-neo-nvidia', '{port}/LarpNeo/data/7952987A/saves'],
+      ['larp-neo-amd', '{port}/LarpNeo/data/7952987A/saves'],
       ['clancy', '{port}/data/7952987A/saves'],
       ['vodka', '{appdata}/app.skuza.vodka/data/7952987A/saves'],
       ['minixs', '{localappdata}/victory/data/7952987A/saves']

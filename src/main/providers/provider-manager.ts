@@ -15,7 +15,7 @@ import { extractInto } from './extract'
 import { downloadAsset, fetchReleases, fetchSmallText, RateLimitError } from './github'
 import { sha256File } from './checksum'
 import type { GpuVendor } from './gpu'
-import { checksumFor, hasUpdate, latestRelease, pickAsset, pickChecksumAsset, type ReleaseInfo } from './releases'
+import { checksumAssets, checksumFor, hasUpdate, latestRelease, pickAsset, type ReleaseInfo } from './releases'
 import { runAndWait, runDetached } from './runner'
 import { setIniKeys } from './ini'
 import { appendFile } from 'node:fs/promises'
@@ -761,12 +761,12 @@ export class ProviderManager {
       this.aborts.delete(id)
       this.setTask(id, { kind: 'extract', fraction: null, done: 0, total: 0, tag: release.tag })
       // a release publica a soma SHA-256: confere antes de extrair (arquivo corrompido ou trocado no caminho)
-      const sums = pickChecksumAsset(release, asset.name)
-      if (sums) {
+      // (pode haver um arquivo de somas por pacote, ex.: sha256.txt e sha256-amd.txt: vale o que lista este)
+      for (const sums of checksumAssets(release, asset.name)) {
         const expected = checksumFor(await fetchSmallText(sums.url, src), asset.name, sums.name.toLowerCase().endsWith('.sha256'))
-        if (expected && (await sha256File(archive)) !== expected) {
-          throw new Error(t().portsMain.checksumMismatch(c.name, release.tag))
-        }
+        if (!expected) continue
+        if ((await sha256File(archive)) !== expected) throw new Error(t().portsMain.checksumMismatch(c.name, release.tag))
+        break
       }
       // trocar de versão pode estragar save (formato novo, ou volta para uma versão que não lê o novo):
       // guarda os saves de agora, com a versão deles, antes de mexer
