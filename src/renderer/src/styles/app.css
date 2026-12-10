@@ -889,6 +889,15 @@ p {
   flex-direction: column;
   min-width: 0;
 }
+.provider__linha {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-width: 0;
+}
+.provider__selo {
+  flex: none;
+}
 .provider__nome {
   font-weight: 500;
   letter-spacing: var(--tr-rotulo);
@@ -977,6 +986,29 @@ p {
   display: flex;
   flex-shrink: 0;
   margin-right: calc(var(--e-1) * -1);
+}
+/* PortWatch: % na corrida, FPS com a placa deste PC, recomendado */
+.portwatch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-3);
+}
+.portwatch__item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--e-1);
+  margin: 0;
+  min-width: 0;
+}
+.portwatch__valor {
+  font-size: var(--t-1);
+  font-weight: 500;
+  color: var(--tinta);
+}
+.portwatch__link {
+  margin-left: auto;
 }
 .ficha__descricao,
 .ficha__erro {

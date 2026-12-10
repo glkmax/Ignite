@@ -58,6 +58,29 @@ export interface ProviderTask {
   tag: string | null
 }
 
+/** FPS médio dos testes do PortWatch Lab com a placa deste PC. */
+export interface FpsStat {
+  avg: number
+  /** quantos testes entraram na média */
+  reports: number
+  /** true = só testes com o mesmo processador também (o setup deste PC) */
+  sameCpu: boolean
+}
+
+/** O que o PortWatch diz de um port (portwatch-vi.xyz). */
+export interface PortwatchStats {
+  /** id do build no PortWatch */
+  build: string
+  /** % na corrida (pontuação do Lab, 0-100); null = ainda sem pontuação */
+  race: number | null
+  /** ray tracing desligado; null = nenhum teste com a placa deste PC */
+  fps: FpsStat | null
+  /** ray tracing ligado */
+  fpsRt: FpsStat | null
+  /** o port recomendado para este PC entre os da lista */
+  recommended: boolean
+}
+
 export interface ProviderInfo {
   id: string
   name: string
@@ -86,6 +109,8 @@ export interface ProviderInfo {
   checkedAt: number | null
   /** o providers.json declara a pasta de saves deste port */
   hasSaves: boolean
+  /** null = o PortWatch não acompanha este port, ou os dados ainda não chegaram */
+  portwatch: PortwatchStats | null
 }
 
 /** Resumo de uma pasta de saves. */
@@ -160,6 +185,10 @@ export interface ProvidersState {
   autoCheckMs: number
   /** providers.json com erro */
   configError: string | null
+  /** placa de vídeo deste PC como o PortWatch escreve; null = não reconhecida ou ainda lendo */
+  pcGpu: string | null
+  /** estimador do PortWatch com as peças deste PC; null = dados do PortWatch não carregaram */
+  portwatchUrl: string | null
 }
 
 /** Atualização do próprio launcher (releases do GitHub). */

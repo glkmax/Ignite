@@ -16,6 +16,7 @@ import { downloadAsset, fetchReleases, fetchSmallText, RateLimitError } from './
 import { sha256File } from './checksum'
 import type { GpuVendor } from './gpu'
 import { checksumAssets, checksumFor, hasUpdate, latestRelease, pickAsset, type ReleaseInfo } from './releases'
+import { fpsPageUrl, gpuLabel, recommend, statsFor, type PcSpecs, type PortwatchData } from '../portwatch/portwatch'
 import { runAndWait, runDetached } from './runner'
 import { setIniKeys } from './ini'
 import { appendFile } from 'node:fs/promises'
@@ -94,6 +95,9 @@ export class ProviderManager {
   private configs: ProviderConfig[] = []
   /** marca da placa de vídeo; null = não sei (mostra todos) */
   private gpu: GpuVendor | null = null
+  /** dados do PortWatch (null = ainda não chegaram) e as peças deste PC */
+  private portwatch: PortwatchData | null = null
+  private pc: PcSpecs = { gpu: null, cpu: null, ram: null }
   private configError: string | null = null
   private persisted: Persisted
   private cache: Record<string, ReleaseCache>
@@ -275,6 +279,13 @@ export class ProviderManager {
     this.emit(true)
   }
 
+  /** data null = mantém os dados de antes (só as peças do PC mudaram) */
+  setPortwatch(data: PortwatchData | null, pc: PcSpecs): void {
+    if (data) this.portwatch = data
+    this.pc = pc
+    this.emit(true)
+  }
+
   /** Providers para a placa deste PC. Um que já está instalado continua aparecendo. */
   private get visible(): ProviderConfig[] {
     return this.configs.filter((c) => !c.gpu || !this.gpu || c.gpu === this.gpu || this.installedOf(c.id))
@@ -315,9 +326,20 @@ export class ProviderManager {
         error: this.errors.get(c.id) ?? null,
         releasesError: releases.length ? null : (c.sources.map((s) => this.releaseErrors.get(s.key)).find(Boolean) ?? null),
         fetching: c.sources.some((s) => this.fetching.has(s.key)),
-        checkedAt: this.cache[this.active(c).key]?.fetchedAt ?? null
+        checkedAt: this.cache[this.active(c).key]?.fetchedAt ?? null,
+        portwatch: null
       }
     })
+    // PortWatch: % na corrida e FPS com a placa deste PC; o recomendado é escolhido entre os ports da lista
+    const pw = this.portwatch
+    if (pw) {
+      const stats = this.visible.map((c) => ({ id: c.id, stats: statsFor(pw, c.sources.map((s) => s.key), this.pc) }))
+      const best = recommend(stats)
+      for (const [i, p] of list.entries()) {
+        const s = stats[i].stats
+        p.portwatch = s ? { ...s, recommended: p.id === best } : null
+      }
+    }
     return {
       list,
       selected: this.selectedId,
@@ -327,7 +349,9 @@ export class ProviderManager {
       checking: this.checking,
       lastCheckAt: this.lastCheckAt,
       autoCheckMs: pollMs(),
-      configError: this.configError
+      configError: this.configError,
+      pcGpu: pw ? gpuLabel(pw.samples.gpus, this.pc.gpu) : null,
+      portwatchUrl: pw ? fpsPageUrl(pw, this.pc) : null
     }
   }
 

@@ -15,7 +15,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import { formatAgo, formatBytes, formatDate } from '@shared/format'
+import { formatAgo, formatBytes, formatDate, formatNumber } from '@shared/format'
 import type { Messages } from '@shared/i18n'
 import type { LauncherState, ProviderInfo, ProviderTask, ProviderVersion, ReleaseNote, SaveFrom, SavesOverview } from '@shared/ipc'
 import { splitPortuguese } from '../lib/markdown'
@@ -87,7 +87,14 @@ function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): R
     <label ref={ref} className="provider" data-selecionado={selected || undefined}>
       <input type="radio" name="provider" className="provider__radio" checked={selected} onChange={() => void act('provider:select', p.id)} />
       <span className="provider__texto">
-        <span className="provider__nome">{p.name}</span>
+        <span className="provider__linha">
+          <span className="provider__nome">{p.name}</span>
+          {p.portwatch?.recommended && (
+            <span className="selo provider__selo" data-tom="ok" title={t.pwRecommendedTip}>
+              {t.pwRecommended}
+            </span>
+          )}
+        </span>
         <span className="provider__meta" data-tom={meta.tone}>
           {p.task && <LoaderCircle size={12} strokeWidth={2} className="girando" aria-hidden="true" />}
           {meta.text}
@@ -770,7 +777,52 @@ function VersionAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease:
   return null
 }
 
-function Ficha({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void }): React.JSX.Element {
+/** O que o PortWatch diz do port: % na corrida, FPS médio com a placa deste PC e se é o recomendado. */
+function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; url: string | null }): React.JSX.Element | null {
+  const act = useLauncher((s) => s.act)
+  const t = useT().providers
+  const pw = p.portwatch
+  if (!pw) return null
+  const fps = (v: number): string => t.pwFps(formatNumber(v, v < 10 ? 1 : 0))
+  return (
+    <div className="portwatch" aria-label="PortWatch">
+      {pw.race !== null && (
+        <p className="portwatch__item" title={t.pwRaceTip}>
+          <span className="rotulo">{t.pwRace}</span>
+          <strong className="portwatch__valor num">{formatNumber(pw.race, 1)}%</strong>
+        </p>
+      )}
+      <p className="portwatch__item">
+        <span className="rotulo">{t.pwOnYourPc(gpu)}</span>
+        {pw.fps ? (
+          <>
+            <strong className="portwatch__valor num">{fps(pw.fps.avg)}</strong>
+            <span className="nota">
+              {t.pwFpsWhere(pw.fps.reports, pw.fps.sameCpu)}
+              {pw.fpsRt && ` · ${t.pwFpsRt(formatNumber(pw.fpsRt.avg, pw.fpsRt.avg < 10 ? 1 : 0))}`}
+            </span>
+          </>
+        ) : pw.fpsRt ? (
+          <span className="nota">{t.pwFpsRt(formatNumber(pw.fpsRt.avg, pw.fpsRt.avg < 10 ? 1 : 0))}</span>
+        ) : (
+          <span className="nota">{t.pwNoFps}</span>
+        )}
+      </p>
+      {pw.recommended && (
+        <span className="selo" data-tom="ok" title={t.pwRecommendedTip}>
+          {t.pwRecommendedFull}
+        </span>
+      )}
+      {url && (
+        <button className="botao-texto portwatch__link" onClick={() => void act('shell:openLink', url)} title={t.pwOpenTip}>
+          <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pwOpen}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void; pcGpu: string | null; portwatchUrl: string | null }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [chosen] = useChosen(p, showPrerelease)
   const v = p.versions.find((x) => x.tag === chosen)
@@ -820,6 +872,7 @@ function Ficha({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerel
         </p>
       )}
       {p.description && <p className="ficha__descricao">{p.description}</p>}
+      <PortwatchLine p={p} gpu={pcGpu} url={portwatchUrl} />
 
       <Secoes p={p} showPrerelease={showPrerelease} aba={aba} setAba={setAba} />
 
@@ -850,7 +903,15 @@ export function ProvidersPanel({ state }: { state: LauncherState }): React.JSX.E
   return (
     <section className="comando catalogo" aria-label={t.title}>
       <Indice state={state} current={current} />
-      <Ficha key={current.id} p={current} showPrerelease={showPrerelease} aba={aba} setAba={setAba} />
+      <Ficha
+        key={current.id}
+        p={current}
+        showPrerelease={showPrerelease}
+        aba={aba}
+        setAba={setAba}
+        pcGpu={state.providers.pcGpu}
+        portwatchUrl={state.providers.portwatchUrl}
+      />
     </section>
   )
 }

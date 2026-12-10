@@ -75,6 +75,16 @@ let server: Server
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const url = req.url ?? ''
+    // PortWatch falso: pontuação do Lab (corrida) e testes com a RTX 5070
+    if (url === '/data/community.json') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ builds: { um: { name: 'Um', repo: 'teste/p1', lab: { score: 91.2 } }, dois: { name: 'Dois', repo: 'teste/p2', lab: { score: 80 } } } }))
+    }
+    if (url === '/api/lab/samples') {
+      const t = (fps: number): number[] => [0, 0, 32, 1, 5, fps, 10, 0]
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ gpus: ['RTX 5070'], cpus: ['Ryzen 7 5800X3D'], builds: [{ id: 'um', modes: { off: [t(20), t(22)], on: [] } }, { id: 'dois', modes: { off: [t(40), t(44)], on: [t(30)] } }] }))
+    }
     const m = url.match(/^\/repos\/([^/]+\/[^/]+)\/releases/)
     if (m) pedidosGithub.push(m[1])
     if (m && m[1] === 'teste/instavel') {
@@ -580,5 +590,66 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
   await expect(page.locator('.ficha__reserva')).toHaveCount(0)
   await expect(page.locator('.versao__tag').first()).toHaveText('v6.0.0')
   await expect(page.locator('.ficha__ferramentas')).toContainText('GitHub')
+  await app.close()
+})
+
+test('PortWatch: % na corrida, FPS com a placa do PC e port recomendado', async () => {
+  const game = join(root, 'jogo-portwatch')
+  mkdirSync(game)
+  writeFileSync(join(game, 'game_scarlett_master.exe'), '')
+  const providersFile = join(root, 'providers-portwatch.json')
+  writeFileSync(
+    providersFile,
+    JSON.stringify({
+      providers: [
+        { id: 'p1', name: 'Port Um', repo: 'teste/p1', play: '{port}\\x.bat' },
+        { id: 'p2', name: 'Port Dois', repo: 'teste/p2', play: '{port}\\x.bat' },
+        { id: 'p3', name: 'Port Tres', repo: 'teste/nao-existe', play: '{port}\\x.bat' }
+      ]
+    })
+  )
+  const userData = mkdtempSync(join(tmpdir(), 'launcher-e2e-'))
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${userData}`],
+    env: {
+      ...process.env,
+      LAUNCHER_SYSTEM_LOCALE: 'pt-BR',
+      LAUNCHER_PROVIDERS_FILE: providersFile,
+      LAUNCHER_GITHUB_API: base,
+      LAUNCHER_PORTWATCH: base,
+      LAUNCHER_PC_GPU: 'NVIDIA GeForce RTX 5070',
+      LAUNCHER_PC_CPU: 'AMD Ryzen 7 5800X3D 8-Core Processor',
+      LAUNCHER_PC_RAM: '32'
+    } as Record<string, string>
+  })
+  const page = await app.firstWindow()
+  await page.waitForSelector('.comando')
+  await app.evaluate(({ dialog }, d) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as unknown as typeof dialog.showOpenDialog
+  }, game)
+  await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
+  const row = (name: string) => page.locator('.provider', { hasText: name })
+  // Port Dois tem o maior FPS com a RTX 5070 (42 contra 21), mesmo atrás na corrida
+  await expect(row('Port Dois').locator('.provider__selo')).toHaveText('Recomendado')
+  await expect(page.locator('.provider__selo')).toHaveCount(1)
+  await row('Port Dois').click()
+  const pw = page.locator('.portwatch')
+  await expect(pw).toContainText('80,0%')
+  await expect(pw).toContainText('No seu PC (RTX 5070)')
+  await expect(pw).toContainText('42 fps')
+  await expect(pw).toContainText('média de 2 testes com a sua placa')
+  await expect(pw).toContainText('com ray tracing: 30 fps')
+  await expect(pw).toContainText('Recomendado para o seu PC')
+  await row('Port Um').click()
+  await expect(pw).toContainText('91,2%')
+  await expect(pw).toContainText('21 fps')
+  await expect(pw).not.toContainText('Recomendado')
+  // port que o PortWatch não acompanha: nada
+  if (process.env.E2E_SHOT) {
+    await row('Port Dois').click()
+    await page.screenshot({ path: process.env.E2E_SHOT })
+  }
+  await row('Port Tres').click()
+  await expect(page.locator('.portwatch')).toHaveCount(0)
   await app.close()
 })

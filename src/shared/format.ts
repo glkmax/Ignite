@@ -31,6 +31,11 @@ export function formatEta(seconds: number | null): string {
   return `${r} s`
 }
 
+/** 29.1 → "29" (digits 0) / "29,1" em pt-BR (digits 1). */
+export function formatNumber(v: number, digits: number): string {
+  return v.toLocaleString(getLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
 export function formatPercent(fraction: number): string {
   const p = Math.min(100, Math.max(0, fraction * 100))
   const opts = { maximumFractionDigits: 1, minimumFractionDigits: 1 }

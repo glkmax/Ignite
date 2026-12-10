@@ -22,6 +22,9 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 - **Ports catalog.** Every port (provider) comes from the releases of a GitHub or Gitea/Forgejo
   repository: versions with their changelogs, pre-releases, one-click install, update and rollback,
   SHA-256 checks and fallback repositories.
+- **PortWatch stats.** For each port that [PortWatch](https://portwatch-vi.xyz/) tracks, Ignite shows
+  its progress in the race, the average fps that PortWatch Lab testers got with your graphics card (and
+  your processor, when there are enough tests), and tags the port recommended for your PC.
 - **Several ways to play.** One button per way to start a port (for example Series X and Series S),
   with setup steps that run before each play.
 - **Saves.** Back up, restore and bring saves from another port or folder. Ignite backs them up on its

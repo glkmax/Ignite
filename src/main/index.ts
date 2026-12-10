@@ -5,6 +5,7 @@ import { gameConfig } from '../shared/game.config'
 import type { EventChannel, EventMap, GameState, InvokeChannel, InvokeMap, LauncherState, Result } from '../shared/ipc'
 import { DownloadManager } from './download/download-manager'
 import { detectGpu } from './providers/gpu'
+import { PortwatchService } from './portwatch/service'
 import { ProviderManager } from './providers/provider-manager'
 import { applyContentSecurityPolicy, ensureSingleInstance } from './security'
 import { createMainWindow } from './window'
@@ -105,6 +106,8 @@ async function boot(): Promise<void> {
     gameReady: () => manager.phaseNow === 'ready',
     onChange: () => send('state:changed', fullState())
   })
+  // estatísticas do PortWatch (FPS com a placa deste PC, % na corrida, port recomendado)
+  const portwatch = new PortwatchService((data, pc) => providers.setPortwatch(data, pc))
 
   /**
    * Pasta dos ports: seletor de pasta do Windows (não o "Salvar como", que mostra tipo de arquivo e
@@ -192,7 +195,10 @@ async function boot(): Promise<void> {
     const err = await shell.openPath(providers.folderOf(str(id, 'provider')))
     if (err) throw new Error(err)
   })
-  handle('provider:check', () => providers.checkUpdates())
+  handle('provider:check', () => {
+    if (process.env.LAUNCHER_NO_PORTWATCH !== '1') void portwatch.load()
+    return providers.checkUpdates()
+  })
   handle('provider:watch', (on) => providers.watch(on === true))
   handle('provider:setPrerelease', (show) => providers.setPrerelease(show === true))
   handle('shell:openLink', async (raw) => {
@@ -325,6 +331,7 @@ async function boot(): Promise<void> {
   providers.setGpu(await detectGpu(() => app.getGPUInfo('basic') as Promise<{ gpuDevice?: { vendorId?: number }[] }>))
   await providers.init()
   updater.init()
+  if (process.env.LAUNCHER_NO_PORTWATCH !== '1') portwatch.start()
 
   let quitting = false
   app.on('before-quit', (event) => {
