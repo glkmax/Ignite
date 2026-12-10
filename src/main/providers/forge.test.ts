@@ -1,0 +1,123 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { parseProvidersConfig, parseRepo } from './config'
+import { checksumFor, mapGithubReleases, pickChecksumAsset } from './releases'
+import { setLocale } from '../../shared/i18n'
+
+describe('repositório fora do GitHub (Gitea/Forgejo)', () => {
+  it('"dono/nome" e github.com = GitHub; outro servidor = Gitea', () => {
+    expect(parseRepo('ka1qux/clancy-larp')).toEqual({
+      key: 'ka1qux/clancy-larp',
+      source: { kind: 'github', origin: 'https://github.com', path: 'ka1qux/clancy-larp', web: 'https://github.com/ka1qux/clancy-larp' }
+    })
+    expect(parseRepo('https://github.com/ka1qux/clancy-larp/releases')?.key).toBe('ka1qux/clancy-larp')
+    expect(parseRepo('https://git.gtahub.st/gamingwithhomie69/larpcity/releases')).toEqual({
+      key: 'git.gtahub.st/gamingwithhomie69/larpcity',
+      source: { kind: 'gitea', origin: 'https://git.gtahub.st', path: 'gamingwithhomie69/larpcity', web: 'https://git.gtahub.st/gamingwithhomie69/larpcity' }
+    })
+    expect(parseRepo('https://git.exemplo.com/dono/port.git/')?.source.path).toBe('dono/port')
+  })
+  it('recusa http (fora de 127.0.0.1), senha na URL e caminho que não é dono/nome', () => {
+    for (const bad of ['http://git.exemplo.com/a/b', 'https://u:s@git.exemplo.com/a/b', 'https://git.exemplo.com/a', 'https://git.exemplo.com/a/b/c', 'ftp://x/a/b', 'só texto'])
+      expect(parseRepo(bad)).toBeNull()
+    expect(parseRepo('http://127.0.0.1:4000/a/b')?.source.kind).toBe('gitea')
+  })
+  it('o Larp do providers.json real: GitHub principal, git.gtahub.st reserva; o Clancy só no GitHub', () => {
+    const real = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
+    const by = Object.fromEntries(real.map((p) => [p.id, p.sources.map((s) => s.source)]))
+    for (const id of ['larp-nvidia', 'larp-amd']) {
+      expect(by[id].map((s) => s.kind)).toEqual(['github', 'gitea'])
+      expect(by[id][0].path).toBe('larpcity/larp')
+      expect(by[id][1]).toMatchObject({ origin: 'https://git.gtahub.st', path: 'gamingwithhomie69/larpcity' })
+    }
+    expect(by.clancy.map((s) => s.kind)).toEqual(['github'])
+  })
+  it('repo em lista: principal primeiro, reservas depois; recusa vazia, repetida ou item inválido', () => {
+    const cfg = (repo: unknown): string => JSON.stringify({ providers: [{ id: 'p', name: 'P', repo, play: '{port}\\\\x.bat' }] })
+    const [p] = parseProvidersConfig(cfg(['dono/port', 'https://git.exemplo.com/dono/port']))
+    expect(p.repo).toBe('dono/port')
+    expect(p.source.kind).toBe('github')
+    expect(p.sources.map((s) => s.key)).toEqual(['dono/port', 'git.exemplo.com/dono/port'])
+    expect(parseProvidersConfig(cfg('dono/port'))[0].sources).toHaveLength(1)
+    expect(() => parseProvidersConfig(cfg([]))).toThrow(/lista de 1 a 5/)
+    expect(() => parseProvidersConfig(cfg(['dono/port', 'https://github.com/Dono/Port']))).toThrow(/repetido/)
+    expect(() => parseProvidersConfig(cfg(['dono/port', 'http://x.com/a/b']))).toThrow(/repo\[1\]/)
+  })
+  it('página da release só vale no mesmo servidor', () => {
+    const api = [{ tag_name: 'v1', published_at: '2026-01-01', html_url: 'https://git.gtahub.st/a/b/releases/tag/v1', assets: [] }]
+    expect(mapGithubReleases(api, 'https://git.gtahub.st')[0].url).toBe('https://git.gtahub.st/a/b/releases/tag/v1')
+    expect(mapGithubReleases(api)[0].url).toBeNull()
+  })
+})
+
+describe('soma SHA-256 da release', () => {
+  const h = 'a'.repeat(64)
+  const h2 = 'B'.repeat(64)
+  const rel = (names: string[]) => ({ tag: 'v1', name: 'v1', publishedAt: '', prerelease: false, notes: '', url: null, assets: names.map((n) => ({ name: n, url: `u/${n}`, size: 1 })) })
+  it('acha o .sha256 do próprio arquivo ou o SHA256SUMS', () => {
+    expect(pickChecksumAsset(rel(['Clancy-1.6.2.zip', 'Clancy-1.6.2.zip.sha256']), 'Clancy-1.6.2.zip')?.name).toBe('Clancy-1.6.2.zip.sha256')
+    expect(pickChecksumAsset(rel(['larp-FULL.zip', 'SHA256SUMS.txt']), 'larp-FULL.zip')?.name).toBe('SHA256SUMS.txt')
+    expect(pickChecksumAsset(rel(['larp-FULL.zip']), 'larp-FULL.zip')).toBeNull()
+  })
+  it('lê o hash do arquivo certo na lista', () => {
+    const sums = `${h}  larp-v1-windows-FULL.zip\r\n${h2} *larp-v1-windows-UPDATE.zip\n`
+    expect(checksumFor(sums, 'larp-v1-windows-FULL.zip', false)).toBe(h)
+    expect(checksumFor(sums, 'larp-v1-windows-update.zip', false)).toBe(h2.toLowerCase())
+    expect(checksumFor(sums, 'outro.zip', false)).toBeNull()
+    // .sha256 com só o hash
+    expect(checksumFor(`${h}\n`, 'Clancy-1.6.2.zip', true)).toBe(h)
+    expect(checksumFor(`${h}\n`, 'Clancy-1.6.2.zip', false)).toBeNull()
+  })
+})
+
+describe('textos por idioma no providers.json (name, description, label)', () => {
+  // o setup dos testes fixa pt-BR; cada teste que troca o idioma volta para ele
+  afterEach(() => setLocale('pt-BR'))
+  const cfg = (extra: Record<string, unknown>): string =>
+    JSON.stringify({ providers: [{ id: 'p', name: 'P', repo: 'dono/port', play: '{port}/x.bat', ...extra }] })
+  const both = { en: 'Play', 'pt-BR': 'Jogar' }
+
+  it('texto simples vale para todos os idiomas', () => {
+    setLocale('en')
+    const [p] = parseProvidersConfig(cfg({ description: 'Igual sempre' }))
+    expect(p.name).toBe('P')
+    expect(p.description).toBe('Igual sempre')
+  })
+  it('objeto { en, pt-BR }: escolhe o idioma atual', () => {
+    const extra = { name: { en: 'Port', 'pt-BR': 'Porte' }, description: both, play: [{ run: 'a.bat', label: both }, { run: 'b.bat', label: 'B' }] }
+    setLocale('en')
+    const en = parseProvidersConfig(cfg(extra))[0]
+    expect([en.name, en.description, en.play[0].label, en.play[1].label]).toEqual(['Port', 'Play', 'Play', 'B'])
+    setLocale('pt-BR')
+    const pt = parseProvidersConfig(cfg(extra))[0]
+    expect([pt.name, pt.description, pt.play[0].label]).toEqual(['Porte', 'Jogar', 'Jogar'])
+  })
+  it('sem o idioma atual, usa o inglês; sem inglês, o que houver', () => {
+    setLocale('pt-BR')
+    expect(parseProvidersConfig(cfg({ description: { en: 'Only English' } }))[0].description).toBe('Only English')
+    setLocale('en')
+    expect(parseProvidersConfig(cfg({ description: { 'pt-BR': 'Só português' } }))[0].description).toBe('Só português')
+  })
+  it('recusa idioma desconhecido, objeto vazio, lista, texto vazio ou que não é texto', () => {
+    expect(() => parseProvidersConfig(cfg({ name: { en: 'P', fr: 'P' } }))).toThrow(/provider "p"\.name: idioma desconhecido "fr"/)
+    expect(() => parseProvidersConfig(cfg({ name: {} }))).toThrow(/name: precisa ter o texto de pelo menos um idioma/)
+    expect(() => parseProvidersConfig(cfg({ description: ['a'] }))).toThrow(/description: precisa ser texto ou objeto/)
+    expect(() => parseProvidersConfig(cfg({ description: { en: '  ' } }))).toThrow(/description\.en: não pode ficar vazio/)
+    expect(() => parseProvidersConfig(cfg({ play: { run: 'a.bat', label: { en: 1 } } }))).toThrow(/play\.label\.en: precisa ser texto/)
+    setLocale('en')
+    expect(() => parseProvidersConfig(cfg({ name: { es: 'P' } }))).toThrow(/unknown language "es" \(use "en", "pt-BR"\)/)
+  })
+  it('o providers.json real traz as descrições nos dois idiomas', () => {
+    const file = readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8')
+    setLocale('en')
+    const en = parseProvidersConfig(file)
+    setLocale('pt-BR')
+    const pt = parseProvidersConfig(file)
+    for (const [i, p] of en.entries()) {
+      expect(p.description).toBeTruthy()
+      expect(p.description).not.toBe(pt[i].description)
+    }
+    expect(pt.find((p) => p.id === 'clancy')?.description).toMatch(/^Port Clancy, com launcher próprio/)
+  })
+})

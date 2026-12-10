@@ -8,6 +8,7 @@ import { spawn, type SpawnOptions } from 'node:child_process'
 import { existsSync, openSync, closeSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, normalize } from 'node:path'
 import type { ProviderAction } from './config'
+import { t } from '../../shared/i18n'
 
 function quoteForCmd(arg: string): string {
   return `"${arg.replace(/"/g, '""')}"`
@@ -47,9 +48,9 @@ function elevated(cmd: ReturnType<typeof command>, cwd: string | undefined): { c
 function prepare(action: ProviderAction, env: Record<string, string>, label: string): { cmd: ReturnType<typeof command>; opts: SpawnOptions } {
   // barras mistas ("{port}/bin/x.ps1" depois de expandir) viram o formato do Windows
   const a = isAbsolute(action.run) ? { ...action, run: normalize(action.run) } : action
-  if (isAbsolute(a.run) && !existsSync(a.run)) throw new Error(`${label}: não achei ${a.run}`)
+  if (isAbsolute(a.run) && !existsSync(a.run)) throw new Error(t().portsConfig.runner.fileNotFound(label, a.run))
   const cwd = a.cwd ?? (isAbsolute(a.run) ? dirname(a.run) : undefined)
-  if (cwd && !existsSync(cwd)) throw new Error(`${label}: a pasta ${cwd} não existe`)
+  if (cwd && !existsSync(cwd)) throw new Error(t().portsConfig.runner.folderMissing(label, cwd))
   if (a.admin) {
     const e = elevated(command(a), cwd)
     return { cmd: e.cmd, opts: { cwd, env: { ...process.env, ...env, ...a.env, ...e.env }, windowsHide: true } }

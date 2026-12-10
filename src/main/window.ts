@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import { lockNavigation } from './security'
+import { t } from '../shared/i18n'
 
 /** Cor de fundo da janela = --bg do tema, para não piscar branco antes do primeiro quadro. */
 const WINDOW_BG = '#1f0034' // = --fundo (tokens.css): sem flash de outra cor ao abrir
@@ -16,7 +17,7 @@ export function createMainWindow(): BrowserWindow {
     show: false,
     frame: false,
     backgroundColor: WINDOW_BG,
-    title: 'Launcher',
+    title: t().portsConfig.main.windowTitle,
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

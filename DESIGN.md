@@ -1,5 +1,5 @@
 ---
-name: Launcher (Projeto Aurora) — identidade Sunset Neon
+name: Ignite (launcher) — identidade Sunset Neon
 colors:
   fundo: "#1f0034"
   superficie: "#2a0746"
@@ -168,3 +168,12 @@ sobre rosa); foco verde-água de 2px; alvos ≥ 44px (CTA 56px); `role="progress
    providers 1024/1280/1920, catalogo-55 1024/1280).
 3. Olhar os prints contra a Parte 6 e a lista anti-IA.
 4. Corrigir e repetir. Prints não vão para o repositório.
+
+## Idiomas (i18n)
+
+- Inglês é o padrão; português do Brasil quando o Windows é do Brasil (região BR ou idioma pt). A pessoa troca em Ajustes → Idioma (Automático / English / Português), gravado em `data/idioma.json`.
+- Todo texto de tela mora em `src/shared/i18n/messages/<área>.ts`, com `en` e `ptBR: typeof en` lado a lado. Texto com variável é função. Nada de texto solto em componente ou em `throw new Error`.
+- Renderer: `const t = useT()`. Main: `t()` na hora de montar a mensagem (o idioma pode mudar com o app aberto).
+- Datas, tamanhos e porcentagens saem de `src/shared/format.ts`, que já segue o idioma.
+- No `providers.json`, `name`, `description` e `label` aceitam `{ "en": "...", "pt-BR": "..." }`.
+- Textos em inglês costumam ser mais curtos; confira os dois idiomas no print antes de dar por pronto.

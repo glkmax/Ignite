@@ -2,6 +2,7 @@
  * Formato do providers.json (ver resources/providers/LEIA-ME.md).
  * Funções puras: lê, valida e expande os marcadores de caminho. Sem Electron aqui (testável no Vitest).
  */
+import { getLocale, LOCALES, t, type Locale } from '../../shared/i18n'
 
 /** Grava chaves num arquivo "chave = valor" (ex.: game_dir no launcher.ini do port), sem mexer no resto. */
 export interface IniEdit {
@@ -36,12 +37,32 @@ export interface ProviderAction {
   gpu: 'nvidia' | 'amd' | null
 }
 
+/** Onde ficam as releases: GitHub ou um servidor Gitea/Forgejo (API compatível). */
+export interface RepoSource {
+  kind: 'github' | 'gitea'
+  /** https://servidor (sem barra no fim) */
+  origin: string
+  /** "dono/nome" */
+  path: string
+  /** página do repositório (origin + path) */
+  web: string
+}
+
+export interface RepoRef {
+  /** identifica o repositório: "dono/nome" no GitHub; "servidor/dono/nome" fora dele */
+  key: string
+  source: RepoSource
+}
+
 export interface ProviderConfig {
   id: string
   name: string
   description: string
-  /** repositório do GitHub "dono/nome"; as versões são as releases dele */
+  /** repositório principal (o primeiro da lista) */
   repo: string
+  source: RepoSource
+  /** principal + reservas, em ordem: a reserva vale quando o anterior não carrega ou não tem versão do port */
+  sources: RepoRef[]
   /** só aparece em PCs com essa placa de vídeo ("nvidia" ou "amd"); null = aparece sempre */
   gpu: 'nvidia' | 'amd' | null
   /** arquivo da release na primeira instalação (curinga * e ?); padrão: o primeiro .zip */
@@ -72,6 +93,35 @@ export interface TokenContext {
 }
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+
+/**
+ * "dono/nome" = GitHub. Endereço completo (https://servidor/dono/nome, pode terminar em /releases)
+ * = GitHub se o servidor for github.com, senão Gitea/Forgejo. http só para 127.0.0.1 (testes).
+ */
+export function parseRepo(value: string): { key: string; source: RepoSource } | null {
+  const v = value.trim()
+  if (REPO_RE.test(v)) return { key: v, source: { kind: 'github', origin: 'https://github.com', path: v, web: `https://github.com/${v}` } }
+  let u: URL
+  try {
+    u = new URL(v)
+  } catch {
+    return null
+  }
+  const local = u.hostname === '127.0.0.1' || u.hostname === 'localhost'
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return null
+  if (u.username || u.password || u.search || u.hash) return null
+  const path = u.pathname
+    .replace(/\/+$/, '')
+    .replace(/\/releases$/, '')
+    .replace(/\.git$/, '')
+    .replace(/^\/+/, '')
+  if (!REPO_RE.test(path)) return null
+  const github = u.hostname.toLowerCase() === 'github.com'
+  return {
+    key: github ? path : `${u.host}/${path}`,
+    source: { kind: github ? 'github' : 'gitea', origin: u.origin, path, web: `${u.origin}/${path}` }
+  }
+}
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
 
 function fail(where: string, msg: string): never {
@@ -80,24 +130,43 @@ function fail(where: string, msg: string): never {
 
 function str(v: unknown, where: string, required: boolean): string | null {
   if (v === undefined || v === null || v === '') {
-    if (required) fail(where, 'obrigatório')
+    if (required) fail(where, t().portsConfig.config.required)
     return null
   }
-  if (typeof v !== 'string') fail(where, 'precisa ser texto')
+  if (typeof v !== 'string') fail(where, t().portsConfig.config.mustBeText)
   return v
+}
+
+/**
+ * Texto que aparece na tela (name, description, label): texto simples ou um por idioma,
+ * { "en": "...", "pt-BR": "..." }. Escolhe o do idioma atual; senão o inglês; senão o primeiro.
+ */
+function localized(v: unknown, where: string, required: boolean): string | null {
+  if (typeof v !== 'object' || v === null) return str(v, where, required)
+  const m = t().portsConfig.config
+  if (Array.isArray(v)) fail(where, m.localizedShape)
+  const entries = Object.entries(v as Record<string, unknown>)
+  if (entries.length === 0) fail(where, m.localizedEmpty)
+  for (const [k, x] of entries) {
+    if (!LOCALES.includes(k as Locale)) fail(where, m.localizedUnknown(k, LOCALES.map((l) => `"${l}"`).join(', ')))
+    if (typeof x !== 'string') fail(`${where}.${k}`, m.mustBeText)
+    if (!x.trim()) fail(`${where}.${k}`, m.localizedBlank)
+  }
+  const texts = v as Partial<Record<Locale, string>>
+  return texts[getLocale()] ?? texts.en ?? (entries[0][1] as string)
 }
 
 /** Aceita uma ação ou uma lista delas ("setup": [ ... ]). */
 function parseActions(v: unknown, where: string, required: boolean): ProviderAction[] {
   if (v === undefined || v === null) {
-    if (required) fail(where, 'obrigatório')
+    if (required) fail(where, t().portsConfig.config.required)
     return []
   }
   const list = Array.isArray(v) ? v : [v]
-  if (list.length === 0 && required) fail(where, 'precisa ter pelo menos uma ação')
+  if (list.length === 0 && required) fail(where, t().portsConfig.config.needsOneAction)
   const actions = list.map((x, i) => parseAction(x, Array.isArray(v) ? `${where}[${i}]` : where, !where.endsWith('.play')))
   if (where.endsWith('.play') && actions.length > 1 && actions.some((a) => !a.label)) {
-    fail(where, 'com mais de uma forma de jogar, cada uma precisa de "label"')
+    fail(where, t().portsConfig.config.labelPerPlay)
   }
   return actions
 }
@@ -105,10 +174,10 @@ function parseActions(v: unknown, where: string, required: boolean): ProviderAct
 function parseIni(v: unknown, set: unknown, where: string): IniEdit {
   const file = str(v, `${where}.ini`, true)!
   if (typeof set !== 'object' || set === null || Array.isArray(set) || Object.keys(set).length === 0)
-    fail(`${where}.set`, 'precisa ser objeto { "chave": "valor" } com pelo menos uma chave')
+    fail(`${where}.set`, t().portsConfig.config.iniSetObject)
   for (const [k, x] of Object.entries(set as object)) {
-    if (!/^[A-Za-z0-9_.-]+$/.test(k)) fail(`${where}.set`, `chave inválida "${k}"`)
-    if (typeof x !== 'string') fail(`${where}.set.${k}`, 'precisa ser texto')
+    if (!/^[A-Za-z0-9_.-]+$/.test(k)) fail(`${where}.set`, t().portsConfig.config.iniBadKey(k))
+    if (typeof x !== 'string') fail(`${where}.set.${k}`, t().portsConfig.config.mustBeText)
   }
   return { file, set: set as Record<string, string> }
 }
@@ -116,19 +185,20 @@ function parseIni(v: unknown, set: unknown, where: string): IniEdit {
 function parseAction(v: unknown, where: string, allowIni: boolean): ProviderAction {
   // atalho: "play": "{port}\\jogar.bat"
   if (typeof v === 'string') v = { run: v }
-  if (typeof v !== 'object' || Array.isArray(v)) fail(where, 'precisa ser texto ou objeto { "run": ... }')
+  const m = t().portsConfig.config
+  if (typeof v !== 'object' || Array.isArray(v)) fail(where, m.actionShape)
   const o = v as Record<string, unknown>
-  if (o.ini !== undefined && !allowIni) fail(`${where}.ini`, 'só vale em setup e beforePlay')
-  if (o.ini !== undefined && o.run !== undefined) fail(where, 'use "run" ou "ini", não os dois')
+  if (o.ini !== undefined && !allowIni) fail(`${where}.ini`, m.iniOnlyInSetup)
+  if (o.ini !== undefined && o.run !== undefined) fail(where, m.runOrIni)
   const ini = o.ini !== undefined ? parseIni(o.ini, o.set, where) : null
   const run = ini ? '' : str(o.run, `${where}.run`, true)!
   const args = o.args ?? []
-  if (!Array.isArray(args) || args.some((a) => typeof a !== 'string')) fail(`${where}.args`, 'precisa ser lista de textos')
+  if (!Array.isArray(args) || args.some((a) => typeof a !== 'string')) fail(`${where}.args`, m.textList)
   const env = o.env ?? {}
   if (typeof env !== 'object' || Array.isArray(env) || Object.values(env as object).some((x) => typeof x !== 'string'))
-    fail(`${where}.env`, 'precisa ser objeto { "NOME": "valor" }')
+    fail(`${where}.env`, m.envObject)
   for (const k of ['console', 'admin', 'optional', 'once'] as const) {
-    if (o[k] !== undefined && typeof o[k] !== 'boolean') fail(`${where}.${k}`, 'precisa ser true ou false')
+    if (o[k] !== undefined && typeof o[k] !== 'boolean') fail(`${where}.${k}`, m.trueOrFalse)
   }
   return {
     run,
@@ -137,7 +207,7 @@ function parseAction(v: unknown, where: string, allowIni: boolean): ProviderActi
     cwd: str(o.cwd, `${where}.cwd`, false),
     console: o.console === true,
     env: env as Record<string, string>,
-    label: str(o.label, `${where}.label`, false) ?? '',
+    label: localized(o.label, `${where}.label`, false) ?? '',
     admin: o.admin === true,
     optional: o.optional === true,
     once: o.once === true,
@@ -147,13 +217,13 @@ function parseAction(v: unknown, where: string, allowIni: boolean): ProviderActi
 
 function parseGpu(v: unknown, where: string): 'nvidia' | 'amd' | null {
   if (v === undefined || v === null || v === '') return null
-  if (v !== 'nvidia' && v !== 'amd') fail(where, 'use "nvidia" ou "amd"')
+  if (v !== 'nvidia' && v !== 'amd') fail(where, t().portsConfig.config.gpuValue)
   return v
 }
 
 function parsePreserve(v: unknown, where: string): string[] {
   if (v === undefined || v === null) return []
-  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x.trim())) fail(where, 'precisa ser lista de caminhos (texto)')
+  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x.trim())) fail(where, t().portsConfig.config.pathList)
   return (v as string[]).map((x) => x.trim().replaceAll('\\', '/').replace(/^\.?\/+|\/+$/g, ''))
 }
 
@@ -162,7 +232,7 @@ function parseSaves(v: unknown, where: string): string | null {
   const s = str(v, where, false)
   if (s === null) return null
   const norm = s.trim().replaceAll('\\', '/').replace(/\/+$/, '')
-  if (!/^\{port\}\/[^{}]+$/.test(norm) || norm.split('/').includes('..')) fail(where, 'precisa ser uma pasta dentro do port, começando com {port}/ (ex.: "{port}/data/saves")')
+  if (!/^\{port\}\/[^{}]+$/.test(norm) || norm.split('/').includes('..')) fail(where, t().portsConfig.config.savesInsidePort)
   return norm
 }
 
@@ -181,28 +251,38 @@ export function parseProvidersConfig(text: string): ProviderConfig[] {
   } catch (err) {
     const msg = (err as Error).message
     // erro mais comum ao editar à mão: caminho do Windows com barra simples
-    const hint = /escape|escaped/i.test(msg) ? ' Nos caminhos, use \\\\ (barra dobrada) ou /.' : ''
-    throw new Error(`providers.json não é um JSON válido: ${msg}.${hint}`)
+    throw new Error(t().portsConfig.config.invalidJson(msg, /escape|escaped/i.test(msg)))
   }
+  const m = t().portsConfig.config
   const list = Array.isArray(data) ? data : (data as { providers?: unknown })?.providers
-  if (!Array.isArray(list)) fail('raiz', 'esperava { "providers": [ ... ] }')
+  if (!Array.isArray(list)) fail(m.root, m.expectedRoot)
   const seen = new Set<string>()
   return list.map((raw, i) => {
     const where = `providers[${i}]`
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) fail(where, 'precisa ser objeto')
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) fail(where, m.mustBeObject)
     const o = raw as Record<string, unknown>
     const id = str(o.id, `${where}.id`, true)!
-    if (!ID_RE.test(id)) fail(`${where}.id`, 'use só letras minúsculas, números e hífen (ex.: "provider-1")')
-    if (seen.has(id)) fail(`${where}.id`, `"${id}" repetido`)
+    if (!ID_RE.test(id)) fail(`${where}.id`, m.idFormat)
+    if (seen.has(id)) fail(`${where}.id`, m.idRepeated(id))
     seen.add(id)
     const w = `provider "${id}"`
-    const repo = str(o.repo, `${w}.repo`, true)!.trim()
-    if (!REPO_RE.test(repo)) fail(`${w}.repo`, 'use "dono/repositorio", como na URL do GitHub')
+    // "repo": "dono/nome" ou uma lista: o primeiro é o principal; os outros, reservas em ordem
+    const rawRepos = Array.isArray(o.repo) ? o.repo : [o.repo]
+    if (rawRepos.length === 0 || rawRepos.length > 5) fail(`${w}.repo`, m.repoCount)
+    const sources: RepoRef[] = rawRepos.map((r, k) => {
+      const at = Array.isArray(o.repo) ? `${w}.repo[${k}]` : `${w}.repo`
+      const parsed = parseRepo(str(r, at, true)!)
+      if (!parsed) fail(at, m.repoFormat)
+      return parsed!
+    })
+    if (new Set(sources.map((s) => s.key.toLowerCase())).size !== sources.length) fail(`${w}.repo`, m.repoRepeated)
     return {
       id,
-      name: str(o.name, `${w}.name`, true)!,
-      description: str(o.description, `${w}.description`, false) ?? '',
-      repo,
+      name: localized(o.name, `${w}.name`, true)!,
+      description: localized(o.description, `${w}.description`, false) ?? '',
+      repo: sources[0].key,
+      source: sources[0].source,
+      sources,
       gpu: parseGpu(o.gpu, `${w}.gpu`),
       asset: str(o.asset, `${w}.asset`, false) ?? '*.zip',
       updateAsset: str(o.updateAsset, `${w}.updateAsset`, false),
@@ -218,7 +298,7 @@ export function parseProvidersConfig(text: string): ProviderConfig[] {
 /** Troca {game} {exe} {port} {ports}; marcador desconhecido é erro (evita caminho errado silencioso). */
 export function expandTokens(value: string, ctx: TokenContext): string {
   return value.replace(/\{([a-z]+)\}/g, (_m, key: string) => {
-    if (!(key in ctx)) throw new Error(`providers.json: marcador desconhecido {${key}} em "${value}"`)
+    if (!(key in ctx)) throw new Error(t().portsConfig.config.unknownToken(key, value))
     return ctx[key as keyof TokenContext]
   })
 }

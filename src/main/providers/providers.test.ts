@@ -12,7 +12,7 @@ describe('parseProvidersConfig', () => {
     expect(p.play).toEqual([{ run: '{port}\\jogar.bat', args: [], cwd: null, console: false, env: {}, label: '', admin: false, optional: false, once: false, gpu: null, ini: null }])
   })
   it('aponta o campo errado na mensagem', () => {
-    expect(() => parseProvidersConfig(ok({ repo: 'https://github.com/dono/repo' }))).toThrow(/provider "p-1"\.repo/)
+    expect(() => parseProvidersConfig(ok({ repo: 'http://git.exemplo.com/dono/repo' }))).toThrow(/provider "p-1"\.repo/)
     expect(() => parseProvidersConfig(ok({ play: { args: [] } }))).toThrow(/play\.run: obrigatório/)
     expect(() => parseProvidersConfig('{"providers": [{"id": "A B"}]}')).toThrow(/providers\[0\]\.id/)
     expect(() => parseProvidersConfig('{ nada')).toThrow(/não é um JSON válido/)

@@ -3,12 +3,13 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { t } from '../../../shared/i18n'
 
 /** Nome do arquivo a partir da URL (sem a query de assinatura do CDN). */
 export function fileNameFromUrl(url: string): string {
   const name = decodeURIComponent(basename(new URL(url).pathname))
   const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
-  if (!clean) throw new Error('Não consegui descobrir o nome do arquivo na URL.')
+  if (!clean) throw new Error(t().download.noFileNameInUrl)
   return clean
 }
 
@@ -28,8 +29,8 @@ export async function downloadAll(urls: string[], dir: string, report: (f: numbe
     }
     const res = await fetch(urls[i], { redirect: 'follow' })
     if (!res.ok || !res.body) {
-      const hint = res.status === 403 || res.status === 404 ? ' (link expirado? gere um novo)' : ''
-      throw new Error(`Falha ao baixar ${basename(target)}: HTTP ${res.status}${hint}`)
+      const hint = res.status === 403 || res.status === 404 ? t().download.linkExpiredHint : ''
+      throw new Error(t().download.downloadFailed(basename(target), res.status, hint))
     }
     const total = Number(res.headers.get('content-length')) || 0
     let got = 0
@@ -41,7 +42,7 @@ export async function downloadAll(urls: string[], dir: string, report: (f: numbe
     })
     try {
       await pipeline(body, createWriteStream(part))
-      if (total && got !== total) throw new Error(`${basename(target)} veio incompleto (${got} de ${total} bytes)`)
+      if (total && got !== total) throw new Error(t().download.incomplete(basename(target), got, total))
       await rename(part, target)
     } catch (err) {
       await rm(part, { force: true })

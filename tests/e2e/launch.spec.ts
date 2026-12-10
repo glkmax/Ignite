@@ -27,7 +27,7 @@ test('sem magnet configurado mostra o estado "não configurado" sem erros', asyn
 
   await expect(page.locator('.cta')).toHaveText(/Indisponível/)
   await expect(page.locator('.cta')).toBeDisabled()
-  await expect(page.locator('.titulo-jogo')).toContainText('Projeto Aurora')
+  await expect(page.locator('.titulo-jogo')).toContainText('Ignite')
   await page.screenshot({ path: 'test-results/unconfigured.png' })
   expect(errors).toEqual([])
   await app.close()

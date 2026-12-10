@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -50,6 +51,7 @@ const releases: Record<string, () => object[]> = {
   'teste/gigante': () => [{ ...rel('v9.0.0', 'p2-v2.0.0', '2026-02-01T00:00:00Z'), assets: [{ name: 'g.zip', browser_download_url: `${base}/dl/p2-v2.0.0.zip`, size: 4e15 }] }]
 }
 let p1Published = false // vira true no meio do teste: "sai" a v1.1.0
+let principalFora = true // repositório principal do p7: fora do ar até o teste "consertar"
 /** repositórios consultados no GitHub simulado, em ordem */
 const pedidosGithub: string[] = []
 
@@ -75,6 +77,11 @@ test.beforeAll(async () => {
     const url = req.url ?? ''
     const m = url.match(/^\/repos\/([^/]+\/[^/]+)\/releases/)
     if (m) pedidosGithub.push(m[1])
+    if (m && m[1] === 'teste/instavel') {
+      if (principalFora) return res.writeHead(502).end('{"message":"Bad Gateway"}')
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify([rel('v6.0.0', 'p2-v2.0.0', '2026-12-05T00:00:00Z', false, '- Voltou o principal')]))
+    }
     if (m && m[1].startsWith('muitos/')) {
       const n = m[1].slice('muitos/'.length)
       res.writeHead(200, { 'content-type': 'application/json' })
@@ -87,6 +94,37 @@ test.beforeAll(async () => {
       if (m[1] === 'teste/p1' && p1Published) out.unshift(rel('v1.1.0', 'p1-v1.1.0', '2026-06-01T00:00:00Z', false, NOTAS_V110))
       res.writeHead(200, { 'content-type': 'application/json' })
       return res.end(JSON.stringify(out))
+    }
+    // servidor Gitea/Forgejo: mesma forma de release, outro caminho de API, soma SHA-256 publicada junto
+    const g = url.match(/^\/api\/v1\/repos\/gitea\/(p5|p6)\/releases/)
+    if (g) {
+      pedidosGithub.push(`gitea/${g[1]}`)
+      const zip = readFileSync(join(dl, 'p2-v2.0.0.zip'))
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(
+        JSON.stringify([
+          {
+            tag_name: 'v5.0.0',
+            name: 'v5.0.0',
+            prerelease: false,
+            draft: false,
+            published_at: '2026-12-01T00:00:00Z',
+            body: '## Novidades\n- Veio do Gitea',
+            html_url: `${base}/gitea/${g[1]}/releases/tag/v5.0.0`,
+            assets: [
+              { name: 'p2-v2.0.0.zip', browser_download_url: `${base}/dl/p2-v2.0.0.zip`, size: zip.length },
+              { name: 'SHA256SUMS.txt', browser_download_url: `${base}/sums/${g[1]}.txt`, size: 100 }
+            ]
+          }
+        ])
+      )
+    }
+    const sums = url.match(/^\/sums\/(p5|p6)\.txt$/)
+    if (sums) {
+      // p5 publica a soma certa; p6, uma soma que não bate (arquivo trocado no caminho)
+      const hash = sums[1] === 'p5' ? createHash('sha256').update(readFileSync(join(dl, 'p2-v2.0.0.zip'))).digest('hex') : 'f'.repeat(64)
+      res.writeHead(200, { 'content-type': 'text/plain' })
+      return res.end(`${hash}  p2-v2.0.0.zip\n${'0'.repeat(64)}  outro.zip\n`)
     }
     const d = url.match(/^\/dl\/(.+\.zip)$/)
     if (d && existsSync(join(dl, d[1]))) {
@@ -122,7 +160,8 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   const userData = mkdtempSync(join(tmpdir(), 'launcher-e2e-'))
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${userData}`],
-    env: { ...process.env, LAUNCHER_PROVIDERS_FILE: providersFile, LAUNCHER_GITHUB_API: base } as Record<string, string>
+    // verificação automática a cada 1,5 s (no app: 5 min)
+    env: { ...process.env, LAUNCHER_PROVIDERS_FILE: providersFile, LAUNCHER_GITHUB_API: base, LAUNCHER_PROVIDERS_POLL_MS: '1500' } as Record<string, string>
   })
   const page = await app.firstWindow()
   await page.waitForSelector('.comando')
@@ -184,13 +223,22 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   await expect.poll(() => (existsSync(join(game, 'jogou.txt')) ? readFileSync(join(game, 'jogou.txt'), 'utf8').trim() : '')).toBe('p1 v1.0.0')
   // antes de jogar, o .ini do port aponta para a pasta do jogo
   expect(readFileSync(join(ports, 'p1', 'launcher.ini'), 'utf8')).toBe(`game_dir = ${game}\r\n`)
+  // jogando (janela minimizada), não fica consultando o GitHub
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())).toBe(true)
+  await page.waitForTimeout(1200) // uma consulta que já tinha saído termina (com os testes em paralelo, demora)
+  const minimizado = pedidosGithub.length
+  await page.waitForTimeout(3500)
+  expect(pedidosGithub.slice(minimizado)).toEqual([])
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
 
-  // sai versão nova: avisa, não instala sozinho; atualizar mantém arquivo do jogador
+  // sai versão nova: a tela percebe sozinha (sem Verificar) e avisa; não instala sozinho
   writeFileSync(join(ports, 'p1', 'meu-save.txt'), 'progresso')
   p1Published = true
-  await page.getByRole('button', { name: 'Verificar' }).click()
-  await expect(row('Port Um')).toContainText('nova: v1.1.0')
+  await expect(row('Port Um')).toContainText('nova: v1.1.0', { timeout: 10_000 })
+  await expect(page.locator('.novidade')).toContainText('Saiu v1.1.0 de Port Um')
+  await page.screenshot({ path: 'test-results/providers-novidade.png' })
+  await page.getByRole('button', { name: 'Dispensar aviso' }).click()
+  await expect(page.locator('.novidade')).toHaveCount(0)
   expect(readFileSync(join(ports, 'p1', 'versao.txt'), 'utf8')).toBe('1.0.0')
   // changelog da versão nova: parte em português primeiro, markdown formatado (sem ** à mostra)
   const nova = page.locator('.versao', { hasText: 'v1.1.0' })
@@ -436,5 +484,72 @@ test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog',
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 720))
   await page.waitForTimeout(300)
   await page.screenshot({ path: 'test-results/catalogo-55.png' })
+  await app.close()
+})
+
+test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conferida', async () => {
+  test.setTimeout(60_000)
+  const game = join(root, 'jogo-gitea')
+  mkdirSync(game)
+  writeFileSync(join(game, 'game_scarlett_master.exe'), '')
+  const providersFile = join(root, 'providers-gitea.json')
+  writeFileSync(
+    providersFile,
+    JSON.stringify({
+      providers: [
+        { id: 'p5', name: 'Port Gitea', repo: `${base}/gitea/p5/releases`, play: '{port}\\jogar.bat' },
+        { id: 'p6', name: 'Port Adulterado', repo: `${base}/gitea/p6`, play: '{port}\\jogar.bat' },
+        // principal no "GitHub" (fora do ar), reserva no Gitea
+        { id: 'p7', name: 'Port Com Reserva', repo: ['teste/instavel', `${base}/gitea/p5`], play: '{port}\\jogar.bat' }
+      ]
+    })
+  )
+  const ports = join(root, 'ports-gitea')
+  const userData = mkdtempSync(join(tmpdir(), 'launcher-e2e-'))
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${userData}`],
+    env: { ...process.env, LAUNCHER_PROVIDERS_FILE: providersFile, LAUNCHER_GITHUB_API: base, LAUNCHER_PORTS_DIR: ports } as Record<string, string>
+  })
+  const page = await app.firstWindow()
+  await page.waitForSelector('.comando')
+  await app.evaluate(({ dialog }, d) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [d] })) as unknown as typeof dialog.showOpenDialog
+  }, game)
+  await page.getByRole('button', { name: /Já tenho o jogo/ }).click()
+  const row = (name: string) => page.locator('.provider', { hasText: name })
+
+  // versões e changelog vêm da API do Gitea; o botão da ficha leva à página do servidor, não ao GitHub
+  await expect(page.locator('.versao__tag')).toHaveText(['v5.0.0'])
+  await expect(page.locator('.versao .md')).toContainText('Veio do Gitea')
+  await expect(page.locator('.ficha__status')).toContainText(`127.0.0.1:${new URL(base).port}/gitea/p5`)
+  await expect(page.locator('.ficha__ferramentas')).toContainText('Página')
+
+  // instala e confere a soma publicada
+  await page.locator('.cta').click()
+  await expect(row('Port Gitea')).toContainText('v5.0.0 instalada', { timeout: 20_000 })
+  expect(existsSync(join(ports, 'p5', 'jogar.bat'))).toBe(true)
+
+  // soma que não bate: recusa antes de extrair e explica
+  await row('Port Adulterado').click()
+  await expect(page.locator('.cta')).toBeEnabled()
+  await page.locator('.cta').click()
+  await expect(page.locator('.ficha__erro')).toContainText('não confere com a soma SHA-256')
+  expect(existsSync(join(ports, 'p6'))).toBe(false)
+  await page.screenshot({ path: 'test-results/providers-gitea.png' })
+
+  // principal fora do ar: usa a reserva e avisa; instala de lá
+  await row('Port Com Reserva').click()
+  await expect(page.locator('.ficha__reserva')).toContainText(`Usando a reserva em 127.0.0.1:${new URL(base).port}: GitHub não respondeu`)
+  await expect(page.locator('.versao__tag')).toHaveText(['v5.0.0'])
+  await page.locator('.cta').click()
+  await expect(row('Port Com Reserva')).toContainText('v5.0.0 instalada', { timeout: 20_000 })
+  await page.screenshot({ path: 'test-results/providers-reserva.png' })
+
+  // o principal volta: a próxima verificação já usa ele, e a versão dele aparece como atualização
+  principalFora = false
+  await page.getByRole('button', { name: /Verificar/ }).click()
+  await expect(page.locator('.ficha__reserva')).toHaveCount(0)
+  await expect(page.locator('.versao__tag').first()).toHaveText('v6.0.0')
+  await expect(page.locator('.ficha__ferramentas')).toContainText('GitHub')
   await app.close()
 })

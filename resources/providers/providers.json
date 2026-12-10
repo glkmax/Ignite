@@ -3,8 +3,14 @@
     {
       "id": "larp-nvidia",
       "name": "Larp (NVIDIA)",
-      "description": "Port do LarpCity para placas NVIDIA (Windows). Series X ou Series S.",
-      "repo": "larpcity/larp",
+      "description": {
+        "en": "LarpCity port for NVIDIA cards (Windows). Series X or Series S.",
+        "pt-BR": "Port do LarpCity para placas NVIDIA (Windows). Series X ou Series S."
+      },
+      "repo": [
+        "larpcity/larp",
+        "https://git.gtahub.st/gamingwithhomie69/larpcity"
+      ],
       "gpu": "nvidia",
       "asset": "larp-*-windows-FULL.zip",
       "updateAsset": "larp-*-windows-UPDATE.zip",
@@ -66,8 +72,14 @@
     {
       "id": "larp-amd",
       "name": "Larp (AMD)",
-      "description": "Port do LarpCity para placas AMD Radeon (Windows). Series X ou Series S.",
-      "repo": "larpcity/larp",
+      "description": {
+        "en": "LarpCity port for AMD Radeon cards (Windows). Series X or Series S.",
+        "pt-BR": "Port do LarpCity para placas AMD Radeon (Windows). Series X ou Series S."
+      },
+      "repo": [
+        "larpcity/larp",
+        "https://git.gtahub.st/gamingwithhomie69/larpcity"
+      ],
       "gpu": "amd",
       "asset": "larp-*-windows-amd-FULL.zip",
       "updateAsset": "larp-*-windows-amd-UPDATE.zip",
@@ -118,7 +130,10 @@
     {
       "id": "clancy",
       "name": "Clancy",
-      "description": "Port Clancy, com launcher próprio (gráficos, controles e pasta do jogo ficam nele). Serve em NVIDIA e AMD.",
+      "description": {
+        "en": "Clancy port with its own launcher (graphics, controls and the game folder are set there). Works on NVIDIA and AMD.",
+        "pt-BR": "Port Clancy, com launcher próprio (gráficos, controles e pasta do jogo ficam nele). Serve em NVIDIA e AMD."
+      },
       "repo": "ka1qux/clancy-larp",
       "asset": "Clancy-*.zip",
       "preserve": [

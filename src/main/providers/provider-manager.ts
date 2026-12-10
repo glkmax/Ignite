@@ -8,18 +8,20 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { app } from 'electron'
 import type { ProviderInfo, ProvidersState, ProviderTask, ReleaseNote, SaveCopy, SaveFrom, SaveReason, SavesOverview, SaveSource } from '../../shared/ipc'
-import { expandAction, expandTokens, parseProvidersConfig, type ProviderAction, type ProviderConfig, type TokenContext } from './config'
+import { expandAction, expandTokens, parseProvidersConfig, type ProviderAction, type ProviderConfig, type RepoRef, type RepoSource, type TokenContext } from './config'
 import { displayPath, replaceDir, SaveStore, summarize } from './saves'
 import { extractInto } from './extract'
-import { downloadAsset, fetchReleases } from './github'
+import { downloadAsset, fetchReleases, fetchSmallText, RateLimitError } from './github'
+import { sha256File } from './checksum'
 import type { GpuVendor } from './gpu'
-import { hasUpdate, latestRelease, pickAsset, type ReleaseInfo } from './releases'
+import { checksumFor, hasUpdate, latestRelease, pickAsset, pickChecksumAsset, type ReleaseInfo } from './releases'
 import { runAndWait, runDetached } from './runner'
 import { setIniKeys } from './ini'
 import { appendFile } from 'node:fs/promises'
 import { freeSpace } from '../disk'
 import { launcherDir } from '../data-dir'
 import { formatBytes } from '../../shared/format'
+import { t } from '../../shared/i18n'
 
 interface InstalledInfo {
   tag: string
@@ -55,6 +57,14 @@ export interface ProviderHooks {
 }
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+/**
+ * Com a tela de ports à vista, verifica a cada 5 min. Barato: só os instalados e o escolhido, e com ETag
+ * a resposta "nada mudou" (304) não gasta o limite do GitHub. Em dev, os testes encurtam o intervalo.
+ */
+function pollMs(): number {
+  const dev = !app.isPackaged ? Number(process.env.LAUNCHER_PROVIDERS_POLL_MS) : NaN
+  return dev > 0 ? dev : 5 * 60 * 1000
+}
 
 function readJson<T>(file: string, fallback: T): T {
   try {
@@ -68,6 +78,11 @@ function writeJson(file: string, data: unknown): void {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2))
   renameSync(`${file}.tmp`, file)
+}
+
+/** Nome do lugar das releases para a tela: "GitHub" ou o servidor. */
+function siteOf(source: RepoSource): string {
+  return source.kind === 'github' ? 'GitHub' : new URL(source.origin).host
 }
 
 function isInside(child: string, parent: string): boolean {
@@ -92,6 +107,17 @@ export class ProviderManager {
   private watcher: FSWatcher | null = null
   private changeTimer: NodeJS.Timeout | null = null
   private lastEmit = 0
+  /** a tela de ports está à vista (o renderer avisa); só então há verificação automática frequente */
+  private screenOn = false
+  /** janela à vista (não minimizada nem escondida): jogando, a janela fica minimizada */
+  private windowShown = true
+  private get watching(): boolean {
+    return this.screenOn && this.windowShown
+  }
+  private pollTimer: NodeJS.Timeout | null = null
+  private lastCheckAt: number | null = null
+  /** limite do GitHub estourado: sem verificação automática até essa hora (ms) */
+  private pausedUntil = 0
 
   /** cópias de saves: fora da pasta dos ports, sobrevivem a remover e trocar de versão */
   readonly saves: SaveStore
@@ -158,7 +184,48 @@ export class ProviderManager {
     setInterval(() => void this.checkUpdates(), CHECK_EVERY_MS).unref()
   }
 
+  /** Relê o providers.json: textos com versão por idioma (name, description, label) seguem o idioma novo. */
+  async reloadConfig(): Promise<void> {
+    await this.loadConfig()
+  }
+
+  /** A tela de ports apareceu (true) ou saiu (false). */
+  watch(on: boolean): void {
+    this.screenOn = on
+    this.updateWatch()
+  }
+
+  /** A janela foi minimizada/escondida (false) ou voltou (true). */
+  setWindowShown(shown: boolean): void {
+    this.windowShown = shown
+    this.updateWatch()
+  }
+
+  private updateWatch(): void {
+    if (!this.watching) {
+      if (this.pollTimer) clearTimeout(this.pollTimer)
+      this.pollTimer = null
+      return
+    }
+    // voltou depois de muito tempo (ex.: jogou e restaurou a janela): verifica já
+    this.schedulePoll(Math.max(0, (this.lastCheckAt ?? 0) + pollMs() - Date.now()))
+  }
+
+  private schedulePoll(delay: number): void {
+    if (this.pollTimer) clearTimeout(this.pollTimer)
+    this.pollTimer = null
+    if (!this.watching) return
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null
+      const wait = this.pausedUntil - Date.now()
+      if (wait > 0) return this.schedulePoll(wait + 1000)
+      void this.checkUpdates().finally(() => this.schedulePoll(pollMs()))
+    }, delay)
+    this.pollTimer.unref()
+  }
+
   dispose(): void {
+    if (this.pollTimer) clearTimeout(this.pollTimer)
     this.watcher?.close()
     for (const a of this.aborts.values()) a.abort()
   }
@@ -228,7 +295,9 @@ export class ProviderManager {
         id: c.id,
         name: c.name,
         description: c.description,
-        repo: c.repo,
+        repo: this.active(c).key,
+        site: siteOf(this.active(c).source),
+        fallbackFrom: this.active(c) !== c.sources[0] ? siteOf(c.source) : null,
         installed,
         versions: releases.map((r) => ({
           tag: r.tag,
@@ -238,14 +307,14 @@ export class ProviderManager {
           size: this.assetFor(c, r, installed)?.size ?? null
         })),
         hasSaves: c.saves !== null,
-        playOptions: c.play.map((a, i) => a.label || (c.play.length > 1 ? `Opção ${i + 1}` : 'Jogar')),
+        playOptions: c.play.map((a, i) => a.label || (c.play.length > 1 ? t().portsMain.playOption(i + 1) : t().portsMain.play)),
         latestTag: latest?.tag ?? null,
         updateAvailable: hasUpdate(installed, latest),
         task: this.tasks.get(c.id) ?? null,
         error: this.errors.get(c.id) ?? null,
-        releasesError: this.releaseErrors.get(c.repo) ?? null,
-        fetching: this.fetching.has(c.repo),
-        checkedAt: this.cache[c.repo]?.fetchedAt ?? null
+        releasesError: releases.length ? null : (c.sources.map((s) => this.releaseErrors.get(s.key)).find(Boolean) ?? null),
+        fetching: c.sources.some((s) => this.fetching.has(s.key)),
+        checkedAt: this.cache[this.active(c).key]?.fetchedAt ?? null
       }
     })
     return {
@@ -255,6 +324,8 @@ export class ProviderManager {
       portsDir: this.portsDir,
       portsDirChosen: !this.needsPortsDir,
       checking: this.checking,
+      lastCheckAt: this.lastCheckAt,
+      autoCheckMs: pollMs(),
       configError: this.configError
     }
   }
@@ -274,7 +345,7 @@ export class ProviderManager {
 
   private config(id: string): ProviderConfig {
     const c = this.configs.find((x) => x.id === id)
-    if (!c) throw new Error('Provider desconhecido.')
+    if (!c) throw new Error(t().portsMain.unknownProvider)
     return c
   }
 
@@ -291,24 +362,30 @@ export class ProviderManager {
     this.selectTimer = setTimeout(() => {
       this.selectTimer = null
       if (this.persisted.selected !== id) return
-      const fetchedAt = this.cache[c.repo]?.fetchedAt ?? 0
-      if (Date.now() - fetchedAt > STALE_ON_SELECT_MS) void this.fetchRepos([c.repo])
+      const fetchedAt = this.cache[this.active(c).key]?.fetchedAt ?? 0
+      if (Date.now() - fetchedAt > STALE_ON_SELECT_MS) void this.refresh([c])
     }, 400)
   }
 
   /** Changelog das versões que dá para instalar (mais nova primeiro). */
   async notes(id: string): Promise<ReleaseNote[]> {
     const c = this.config(id)
-    if (!this.cache[c.repo]) await this.fetchRepos([c.repo])
+    if (!this.cache[this.active(c).key]) await this.refresh([c])
     return this.usableReleases(c).map((r) => ({ tag: r.tag, name: r.name, publishedAt: r.publishedAt, prerelease: r.prerelease, notes: r.notes ?? '' }))
   }
 
-  /** Página da release no github.com, ou do repositório quando tag = null. */
+  /** Página da release, ou do repositório quando tag = null, no servidor do port. */
   pageUrl(id: string, tag: string | null): string {
     const c = this.config(id)
-    if (tag === null) return `https://github.com/${c.repo}`
-    const r = (this.cache[c.repo]?.releases ?? []).find((x) => x.tag === tag)
-    return r?.url ?? `https://github.com/${c.repo}/releases/tag/${encodeURIComponent(tag)}`
+    const a = this.active(c)
+    if (tag === null) return a.source.web
+    const r = (this.cache[a.key]?.releases ?? []).find((x) => x.tag === tag)
+    return r?.url ?? `${a.source.web}/releases/tag/${encodeURIComponent(tag)}`
+  }
+
+  /** Servidor do port (https://...): só links dele abrem pelo botão da ficha. */
+  originOf(id: string): string {
+    return this.active(this.config(id)).source.origin
   }
 
   setPrerelease(show: boolean): void {
@@ -318,16 +395,16 @@ export class ProviderManager {
 
   setPortsDir(dir: string): string {
     if (Object.keys(this.persisted.installed).some((id) => this.installedOf(id))) {
-      throw new Error('Remova os providers instalados antes de trocar a pasta dos ports.')
+      throw new Error(t().portsMain.removeInstalledFirst)
     }
     const target = resolve(dir)
-    if (resolve(target) === resolve(dirname(target))) throw new Error('Escolha uma pasta, não a raiz do disco.')
+    if (resolve(target) === resolve(dirname(target))) throw new Error(t().portsMain.pickNotRoot)
     // dentro da pasta do jogo, os ports se misturariam aos arquivos dele (e uma reinstalação apagaria os dois)
     const game = this.hooks.gameDir()
     if (game) {
       const g = resolve(game).toLowerCase()
-      const t = target.toLowerCase()
-      if (t === g || t.startsWith(g + sep)) throw new Error('Escolha uma pasta fora da pasta do jogo.')
+      const low = target.toLowerCase()
+      if (low === g || low.startsWith(g + sep)) throw new Error(t().portsMain.pickOutsideGame)
     }
     this.save({ portsDir: target, installed: {} })
     this.emit(true)
@@ -344,10 +421,33 @@ export class ProviderManager {
     this.checking = true
     this.emit(true)
     const sel = this.selectedId
-    const wanted = this.configs.filter((c) => this.installedOf(c.id) || c.id === sel).map((c) => c.repo)
-    await this.fetchRepos(wanted)
+    await this.refresh(this.configs.filter((c) => this.installedOf(c.id) || c.id === sel))
     this.checking = false
+    this.lastCheckAt = Date.now()
     this.emit(true)
+  }
+
+  /**
+   * Consulta em cascata: primeiro o repositório principal de cada port; quem não carregou (erro) ou não
+   * tem versão com arquivo do port passa para a reserva seguinte. Toda verificação recomeça do principal,
+   * então quando ele volta, o port volta para ele sozinho.
+   */
+  private async refresh(list: ProviderConfig[]): Promise<void> {
+    let pending = list
+    for (let level = 0; pending.length > 0; level++) {
+      await this.fetchRepos(pending.map((c) => c.sources[level]?.key).filter((k): k is string => !!k))
+      pending = pending.filter((c) => c.sources[level + 1] && !this.okAt(c, c.sources[level]))
+    }
+  }
+
+  /** O repositório carregou na última consulta e tem versão com arquivo deste port. */
+  private okAt(c: ProviderConfig, s: RepoRef): boolean {
+    return !this.releaseErrors.has(s.key) && this.usableFrom(c, s.key).length > 0
+  }
+
+  /** Repositório que vale agora: o primeiro que está ok; se nenhum, o primeiro com versões guardadas; senão o principal. */
+  private active(c: ProviderConfig): RepoRef {
+    return c.sources.find((s) => this.okAt(c, s)) ?? c.sources.find((s) => this.usableFrom(c, s.key).length > 0) ?? c.sources[0]
   }
 
   /** Consulta estes repositórios (sem repetir, no máximo FETCH_PARALLEL de cada vez) e grava o cache. */
@@ -359,12 +459,15 @@ export class ProviderManager {
     const worker = async (): Promise<void> => {
       for (let repo = queue.shift(); repo; repo = queue.shift()) {
         try {
-          const r = await fetchReleases(repo, this.cache[repo]?.etag ?? null)
+          const source = this.configs.flatMap((c) => c.sources).find((s) => s.key === repo)?.source
+          if (!source) continue
+          const r = await fetchReleases(source, this.cache[repo]?.etag ?? null)
           const prev = this.cache[repo]
           this.cache[repo] = r.notModified && prev ? { ...prev, fetchedAt: Date.now() } : r.notModified ? { etag: null, releases: [], fetchedAt: Date.now() } : { etag: r.etag, releases: r.releases, fetchedAt: Date.now() }
           this.releaseErrors.delete(repo)
         } catch (err) {
           this.releaseErrors.set(repo, (err as Error).message)
+          if (err instanceof RateLimitError) this.pausedUntil = Math.max(this.pausedUntil, err.retryAt)
         } finally {
           this.fetching.delete(repo)
           this.emit(true)
@@ -396,7 +499,11 @@ export class ProviderManager {
 
   /** Só as releases que têm arquivo para este provider (o repositório pode misturar NVIDIA, AMD, Linux...). */
   private usableReleases(c: ProviderConfig): ReleaseInfo[] {
-    return (this.cache[c.repo]?.releases ?? []).filter((r) => pickAsset(r, c.asset) || (c.updateAsset && pickAsset(r, c.updateAsset)))
+    return this.usableFrom(c, this.active(c).key)
+  }
+
+  private usableFrom(c: ProviderConfig, key: string): ReleaseInfo[] {
+    return (this.cache[key]?.releases ?? []).filter((r) => pickAsset(r, c.asset) || (c.updateAsset && pickAsset(r, c.updateAsset)))
   }
 
   /**
@@ -414,21 +521,21 @@ export class ProviderManager {
   private savesDir(c: ProviderConfig): string | null {
     if (!c.saves) return null
     const dir = resolve(expandTokens(c.saves, this.env(c, '').ctx))
-    if (!isInside(dir, this.portDir(c.id))) throw new Error(`A pasta de saves de ${c.name} precisa ficar dentro da pasta do port.`)
+    if (!isInside(dir, this.portDir(c.id))) throw new Error(t().portsMain.savesDirOutsidePort(c.name))
     return dir
   }
 
   private requireSaves(id: string): { c: ProviderConfig; dir: string } {
     const c = this.config(id)
     const dir = this.savesDir(c)
-    if (!dir) throw new Error(`${c.name} não declara a pasta de saves no providers.json.`)
+    if (!dir) throw new Error(t().portsMain.noSavesDir(c.name))
     return { c, dir }
   }
 
   /** Pasta de saves para abrir no Explorer; criada se o port está instalado e o jogo ainda não a criou. */
   async savesFolder(id: string): Promise<string> {
     const { c, dir } = this.requireSaves(id)
-    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes.`)
+    if (!this.installedOf(id)) throw new Error(t().portsMain.installFirst(c.name))
     await mkdir(dir, { recursive: true })
     return dir
   }
@@ -460,9 +567,9 @@ export class ProviderManager {
 
   async backupSaves(id: string): Promise<SaveCopy> {
     const { c } = this.requireSaves(id)
-    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes.`)
-    const copy = await this.snapshot(c, 'manual', 'guardada por você')
-    if (!copy) throw new Error(`${c.name} ainda não tem saves para guardar.`)
+    if (!this.installedOf(id)) throw new Error(t().portsMain.installFirst(c.name))
+    const copy = await this.snapshot(c, 'manual', t().portsMain.noteManual)
+    if (!copy) throw new Error(t().portsMain.nothingToBackup(c.name))
     return copy
   }
 
@@ -470,22 +577,22 @@ export class ProviderManager {
   /** Devolve a cópia dos saves que estavam no port (null = não havia). */
   async restoreSaves(id: string, from: SaveFrom): Promise<SaveCopy | null> {
     const { c, dir } = this.requireSaves(id)
-    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes de trazer saves.`)
-    if (this.tasks.has(id)) throw new Error('Espere a tarefa atual terminar.')
+    if (!this.installedOf(id)) throw new Error(t().portsMain.installBeforeRestore(c.name))
+    if (this.tasks.has(id)) throw new Error(t().portsMain.waitTask)
     let src: string
     let label: string
     if ('port' in from) {
-      if (from.port === id) throw new Error('Escolha outro port.')
+      if (from.port === id) throw new Error(t().portsMain.pickAnotherPort)
       const o = this.config(from.port)
       const inst = this.installedOf(o.id)
       const d = inst ? this.savesDir(o) : null
-      if (!d || !(await summarize(d))) throw new Error(`${o.name} não tem saves para trazer.`)
+      if (!d || !(await summarize(d))) throw new Error(t().portsMain.noSavesToBring(o.name))
       src = d
       label = `${o.name} ${inst!.tag}`
     } else {
       src = this.saves.filesOf(from.copy)
       const copy = (await this.saves.list()).find((x) => x.key === from.copy)
-      label = copy ? `cópia de ${copy.portName}${copy.tag ? ` ${copy.tag}` : ''}` : 'cópia'
+      label = copy ? t().portsMain.copyOf(copy.portName, copy.tag) : t().portsMain.copy
     }
     return this.replaceSaves(id, c, dir, src, label)
   }
@@ -515,8 +622,8 @@ export class ProviderManager {
   /** Traz saves de uma pasta fora do launcher (escolhida no seletor). Devolve a pasta de onde vieram. */
   async restoreFromFolder(id: string, folder: string): Promise<{ from: string; saved: SaveCopy | null }> {
     const { c, dir } = this.requireSaves(id)
-    if (!this.installedOf(id)) throw new Error(`Instale ${c.name} antes de trazer saves.`)
-    if (this.tasks.has(id)) throw new Error('Espere a tarefa atual terminar.')
+    if (!this.installedOf(id)) throw new Error(t().portsMain.installBeforeRestore(c.name))
+    if (this.tasks.has(id)) throw new Error(t().portsMain.waitTask)
     const fail = (msg: string): never => {
       this.errors.set(id, msg)
       this.emit(true)
@@ -525,10 +632,10 @@ export class ProviderManager {
     const src = await this.findSavesIn(folder)
     if (!src) {
       const rel = (c.saves ?? '').replace(/^\{port\}\//, '').replaceAll('/', '\\')
-      fail(`Não achei saves em ${folder}. Escolha a pasta do port (a que tem ${rel}) ou a própria pasta de saves.`)
+      fail(t().portsMain.savesNotFound(folder, rel))
     }
     const s = resolve(src!)
-    if (s.toLowerCase() === resolve(dir).toLowerCase() || isInside(s, dir) || isInside(dir, s)) fail(`Essa já é a pasta de saves de ${c.name}.`)
+    if (s.toLowerCase() === resolve(dir).toLowerCase() || isInside(s, dir) || isInside(dir, s)) fail(t().portsMain.alreadySavesDir(c.name))
     return { from: s, saved: await this.replaceSaves(id, c, dir, s, s) }
   }
 
@@ -536,11 +643,11 @@ export class ProviderManager {
     this.errors.delete(id)
     let guardada: SaveCopy | null
     try {
-      guardada = await this.snapshot(c, 'restore', `antes de trazer saves de ${label}`)
+      guardada = await this.snapshot(c, 'restore', t().portsMain.noteBeforeRestore(label))
       await mkdir(dirname(dir), { recursive: true })
       await replaceDir(src, dir)
     } catch (err) {
-      const msg = `Não consegui trazer os saves: ${(err as Error).message}. Feche o jogo e tente de novo.`
+      const msg = t().portsMain.restoreFailed((err as Error).message)
       this.errors.set(id, msg)
       this.emit(true)
       throw new Error(msg)
@@ -594,29 +701,32 @@ export class ProviderManager {
   }
 
   async install(id: string, tag: string | null): Promise<void> {
-    if (!this.hooks.gameReady()) throw new Error('Instale o jogo antes dos providers.')
+    if (!this.hooks.gameReady()) throw new Error(t().portsMain.installGameFirst)
     const c = this.config(id)
     if (this.tasks.has(id)) return
     this.errors.delete(id)
     let releases = this.usableReleases(c)
     if (releases.length === 0) {
-      await this.fetchRepos([c.repo])
+      await this.refresh([c])
       releases = this.usableReleases(c)
     }
     const release = tag ? releases.find((r) => r.tag === tag) : latestRelease(releases, this.persisted.showPrerelease)
     if (!release) {
-      throw new Error(this.releaseErrors.get(c.repo) ?? (tag ? `Versão ${tag} não encontrada.` : `${c.repo} ainda não tem release publicada.`))
+      const err = c.sources.map((s) => this.releaseErrors.get(s.key)).find(Boolean)
+      throw new Error(err ?? (tag ? t().portsMain.versionNotFound(tag) : t().portsMain.noRelease(c.repo)))
     }
+    // a release veio do repositório que vale agora (principal ou reserva): baixa só de lá
+    const src = this.active(c).source
     const before = this.installedOf(id)
     const wasInstalled = before !== null
     const asset = this.assetFor(c, release, before)
-    if (!asset) throw new Error(`A versão ${release.tag} não tem arquivo que combine com "${c.asset}".`)
+    if (!asset) throw new Error(t().portsMain.noMatchingAsset(release.tag, c.asset))
     // durante a instalação coexistem o arquivo baixado, a extração temporária e a pasta final:
     // pede 3× o tamanho do arquivo (o extraído costuma ser maior que o compactado)
     const needed = asset.size * 3
     const free = needed > 0 ? await freeSpace(this.portsDir) : null
     if (free !== null && free < needed) {
-      const msg = `Pouco espaço para ${c.name}: o arquivo tem ${formatBytes(asset.size)} e a instalação precisa de cerca de ${formatBytes(needed)} livres; há ${formatBytes(free)} no disco dos ports.`
+      const msg = t().portsMain.lowSpace(c.name, formatBytes(asset.size), formatBytes(needed), formatBytes(free))
       this.errors.set(id, msg)
       this.emit(true)
       throw new Error(msg)
@@ -631,6 +741,7 @@ export class ProviderManager {
       this.setTask(id, { kind: 'download', fraction: 0, done: 0, total: asset.size, tag: release.tag })
       await downloadAsset(
         asset.url,
+        src,
         archive,
         asset.size,
         (p) => this.setTask(id, { kind: 'download', fraction: p.total ? p.done / p.total : null, done: p.done, total: p.total, tag: release.tag }),
@@ -638,11 +749,19 @@ export class ProviderManager {
       )
       this.aborts.delete(id)
       this.setTask(id, { kind: 'extract', fraction: null, done: 0, total: 0, tag: release.tag })
+      // a release publica a soma SHA-256: confere antes de extrair (arquivo corrompido ou trocado no caminho)
+      const sums = pickChecksumAsset(release, asset.name)
+      if (sums) {
+        const expected = checksumFor(await fetchSmallText(sums.url, src), asset.name, sums.name.toLowerCase().endsWith('.sha256'))
+        if (expected && (await sha256File(archive)) !== expected) {
+          throw new Error(t().portsMain.checksumMismatch(c.name, release.tag))
+        }
+      }
       // trocar de versão pode estragar save (formato novo, ou volta para uma versão que não lê o novo):
       // guarda os saves de agora, com a versão deles, antes de mexer
       if (before && before.tag !== release.tag) {
         const up = release.publishedAt > before.publishedAt
-        await this.snapshot(c, up ? 'update' : 'rollback', `antes de ${up ? 'atualizar' : 'voltar'} para ${release.tag}`)
+        await this.snapshot(c, up ? 'update' : 'rollback', t().portsMain.noteBeforeVersion(up, release.tag))
       }
       const previous = wasInstalled ? this.readManifest(id) : []
       const files = await extractInto(archive, join(tmpDir, `${c.id}-extraindo`), this.portDir(id), c.preserve)
@@ -662,7 +781,7 @@ export class ProviderManager {
       for (const [i, step] of steps.entries()) {
         this.setTask(id, { kind: 'setup', fraction: steps.length > 1 ? i / steps.length : null, done: i, total: steps.length, tag: release.tag })
         const { ctx, env } = this.env(c, release.tag)
-        const what = `Setup de ${c.name}${steps.length > 1 ? ` (${i + 1}/${steps.length})` : ''}`
+        const what = t().portsMain.setupStep(c.name, i + 1, steps.length)
         let code: number
         try {
           code = await this.runStep(expandAction(step, ctx), env, id, what)
@@ -670,7 +789,7 @@ export class ProviderManager {
           if (!step.optional) throw err
           code = -1
         }
-        if (code !== 0 && !step.optional) throw new Error(`${what} terminou com erro (código ${code}). Detalhes em ${this.logFile(id)}`)
+        if (code !== 0 && !step.optional) throw new Error(t().portsMain.stepFailed(what, code, this.logFile(id)))
       }
     } catch (err) {
       this.errors.set(id, (err as Error).message)
@@ -694,13 +813,13 @@ export class ProviderManager {
 
   async uninstall(id: string): Promise<void> {
     const c = this.config(id)
-    if (this.tasks.has(id)) throw new Error('Espere a tarefa atual terminar.')
+    if (this.tasks.has(id)) throw new Error(t().portsMain.waitTask)
     const dir = this.portDir(id)
-    if (!isInside(dir, this.portsDir)) throw new Error('Pasta do provider fora da pasta dos ports.')
+    if (!isInside(dir, this.portsDir)) throw new Error(t().portsMain.providerDirOutside)
     this.setTask(id, { kind: 'remove', fraction: null, done: 0, total: 0, tag: null })
     try {
       // remover apaga a pasta inteira, saves junto: guarda antes
-      await this.snapshot(c, 'remove', 'antes de remover')
+      await this.snapshot(c, 'remove', t().portsMain.noteBeforeRemove)
       await rm(dir, { recursive: true, force: true })
       await rm(this.manifestFile(id), { force: true })
       const installed = { ...this.persisted.installed }
@@ -708,7 +827,7 @@ export class ProviderManager {
       this.save({ installed })
       this.errors.delete(id)
     } catch (err) {
-      this.errors.set(id, `Não consegui remover: ${(err as Error).message}`)
+      this.errors.set(id, t().portsMain.removeFailed((err as Error).message))
       throw err
     } finally {
       this.setTask(id, null)
@@ -721,22 +840,22 @@ export class ProviderManager {
   }
 
   async play(option = 0): Promise<void> {
-    if (!this.hooks.gameReady()) throw new Error('O jogo ainda não está pronto.')
+    if (!this.hooks.gameReady()) throw new Error(t().portsMain.gameNotReady)
     const id = this.selectedId
-    if (!id) throw new Error('Escolha um provider.')
+    if (!id) throw new Error(t().portsMain.pickProvider)
     const c = this.config(id)
     const installed = this.installedOf(id)
-    if (!installed) throw new Error(`Instale ${c.name} antes de jogar.`)
+    if (!installed) throw new Error(t().portsMain.installBeforePlay(c.name))
     const { ctx, env } = this.env(c, installed.tag)
     let action: ProviderAction
     try {
       const chosen = c.play[option]
-      if (!chosen) throw new Error('Forma de jogar inválida.')
+      if (!chosen) throw new Error(t().portsMain.invalidPlay)
       action = expandAction(chosen, ctx)
       this.errors.delete(id)
       // preparo rápido antes de abrir (ex.: reapontar a pasta do jogo); erro aqui impede de jogar
       for (const pre of c.beforePlay.filter((a) => this.gpuMatches(a.gpu))) {
-        const what = `Preparo de ${c.name}`
+        const what = t().portsMain.prepareOf(c.name)
         let code: number
         try {
           code = await this.runStep(expandAction(pre, ctx), env, id, what)
@@ -744,9 +863,9 @@ export class ProviderManager {
           if (!pre.optional) throw err
           code = -1
         }
-        if (code !== 0 && !pre.optional) throw new Error(`${what} terminou com erro (código ${code}). Detalhes em ${this.logFile(id)}`)
+        if (code !== 0 && !pre.optional) throw new Error(t().portsMain.stepFailed(what, code, this.logFile(id)))
       }
-      await runDetached(action, env, `Jogar com ${c.name}`)
+      await runDetached(action, env, t().portsMain.playWith(c.name))
     } catch (err) {
       this.errors.set(id, (err as Error).message)
       this.emit(true)

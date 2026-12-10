@@ -2,6 +2,7 @@
  * Cliente JSON-RPC 2.0 mínimo para o aria2 via WebSocket.
  * Usa o WebSocket nativo do Node embutido no Electron (sem dependência extra).
  */
+import { t } from '../../shared/i18n'
 
 export type Aria2Notification =
   | 'aria2.onDownloadStart'
@@ -60,13 +61,13 @@ export class Aria2Rpc {
         await new Promise((r) => setTimeout(r, 150))
       }
     }
-    throw new Error(`aria2 não respondeu no RPC: ${String(lastErr)}`)
+    throw new Error(t().download.aria2NoRpc(String(lastErr)))
   }
 
   private open(): Promise<void> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`ws://127.0.0.1:${this.port}/jsonrpc`)
-      const fail = (): void => reject(new Error('falha ao abrir WebSocket'))
+      const fail = (): void => reject(new Error(t().download.wsOpenFailed))
       ws.addEventListener('error', fail, { once: true })
       ws.addEventListener(
         'open',
@@ -107,7 +108,7 @@ export class Aria2Rpc {
     this.ws = null
     for (const [, p] of this.pending) {
       clearTimeout(p.timer)
-      p.reject(new Error('conexão com aria2 encerrada'))
+      p.reject(new Error(t().download.aria2ConnectionClosed))
     }
     this.pending.clear()
   }
@@ -123,12 +124,12 @@ export class Aria2Rpc {
 
   call<T>(method: string, ...params: unknown[]): Promise<T> {
     const ws = this.ws
-    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error('aria2 desconectado'))
+    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error(t().download.aria2Disconnected))
     const id = this.nextId++
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error(`aria2 ${method}: tempo esgotado`))
+        reject(new Error(t().download.aria2Timeout(method)))
       }, 10_000)
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
       ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params: [`token:${this.secret}`, ...params] }))

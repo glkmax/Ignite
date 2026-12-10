@@ -2,20 +2,9 @@ import { useEffect, useState } from 'react'
 import { Check, Download, FolderOpen, FolderSearch, LoaderCircle, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { formatBytes, formatEta, formatPercent, formatSpeed } from '@shared/format'
 import type { LauncherState, Phase, ProgressInfo, StepInfo } from '@shared/ipc'
-import { useLauncher } from '../store/launcher'
+import { useLauncher, useT } from '../store/launcher'
 import { ProgressTimeline } from './ProgressTimeline'
 import { Tabular } from './Tabular'
-
-const PHASE_LABEL: Record<Phase, string> = {
-  unconfigured: 'Download',
-  idle: 'Download',
-  resolving: 'Conectando',
-  downloading: 'Baixando',
-  paused: 'Pausado',
-  postInstall: 'Preparando',
-  ready: 'Instalado',
-  error: 'Interrompido'
-}
 
 function stepsFraction(steps: StepInfo[]): number {
   if (steps.length === 0) return 1
@@ -48,23 +37,28 @@ function sizeText(size: LauncherState['size']): string {
 function Instruments({ phase, progress, size }: { phase: Phase; progress: ProgressInfo | null; size: LauncherState['size'] }): React.JSX.Element {
   const active = phase === 'downloading'
   const started = progress !== null && progress.totalBytes > 0
+  const t = useT()
   return (
     <div className="instrumentos">
-      <Instrument label="Velocidade" value={active && progress ? formatSpeed(progress.speed) : '—'} />
-      <Instrument label="Restante" value={active && progress ? formatEta(progress.eta) : '—'} />
+      <Instrument label={t.launcher.speed} value={active && progress ? formatSpeed(progress.speed) : '—'} />
+      <Instrument label={t.launcher.remaining} value={active && progress ? formatEta(progress.eta) : '—'} />
       {/* antes de baixar: o tamanho (estimado com ~, ou exato); depois: quanto já veio */}
       {started ? (
-        <Instrument label="Baixado" value={`${formatBytes(progress.completedBytes)} de ${formatBytes(progress.totalBytes)}`} />
+        <Instrument
+          label={t.launcher.downloaded}
+          value={t.launcher.downloadedOf(formatBytes(progress.completedBytes), formatBytes(progress.totalBytes))}
+        />
       ) : (
-        <Instrument label="Jogo" value={sizeText(size)} />
+        <Instrument label={t.launcher.game} value={sizeText(size)} />
       )}
-      <Instrument label="Conexões" value={active && progress ? `${progress.peers}` : '—'} />
+      <Instrument label={t.launcher.connections} value={active && progress ? `${progress.peers}` : '—'} />
     </div>
   )
 }
 
 function Steps({ steps }: { steps: StepInfo[] }): React.JSX.Element {
-  if (steps.length === 0) return <p className="passos__vazio">Conferindo os arquivos do jogo.</p>
+  const t = useT()
+  if (steps.length === 0) return <p className="passos__vazio">{t.launcher.checkingFiles}</p>
   return (
     <ol className="passos">
       {steps.map((s) => (
@@ -85,6 +79,7 @@ function Steps({ steps }: { steps: StepInfo[] }): React.JSX.Element {
 function MainAction({ state }: { state: LauncherState }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [busy, setBusy] = useState(false)
+  const t = useT()
   // ocupado = ignora clique duplo, sem trocar o visual (o estado novo chega do main em seguida)
   const run = (fn: () => Promise<unknown>) => async () => {
     if (busy) return
@@ -100,45 +95,45 @@ function MainAction({ state }: { state: LauncherState }): React.JSX.Element {
   switch (state.phase) {
     case 'unconfigured':
       return (
-        <button {...common} disabled title="O link do jogo ainda não foi configurado">
-          Indisponível
+        <button {...common} disabled title={t.launcher.unconfiguredTitle}>
+          {t.launcher.unavailable}
         </button>
       )
     case 'idle':
       return (
         <button {...common} onClick={run(() => act('download:start'))}>
-          <Download size={20} strokeWidth={2} aria-hidden="true" /> Instalar
+          <Download size={20} strokeWidth={2} aria-hidden="true" /> {t.launcher.install}
         </button>
       )
     case 'resolving':
     case 'downloading':
       return (
         <button {...common} onClick={run(() => act('download:pause'))}>
-          <Pause size={20} strokeWidth={2} aria-hidden="true" /> Pausar
+          <Pause size={20} strokeWidth={2} aria-hidden="true" /> {t.launcher.pause}
         </button>
       )
     case 'paused':
       return (
         <button {...common} onClick={run(() => act('download:resume'))}>
-          <Play size={20} strokeWidth={2} aria-hidden="true" /> Retomar
+          <Play size={20} strokeWidth={2} aria-hidden="true" /> {t.launcher.resume}
         </button>
       )
     case 'postInstall':
       return (
         <button {...common} disabled>
-          <LoaderCircle size={20} strokeWidth={2} className="girando" aria-hidden="true" /> Preparando
+          <LoaderCircle size={20} strokeWidth={2} className="girando" aria-hidden="true" /> {t.launcher.preparing}
         </button>
       )
     case 'ready':
       return (
         <button {...common} onClick={run(() => act('game:play'))}>
-          <Play size={20} strokeWidth={2} aria-hidden="true" /> Jogar
+          <Play size={20} strokeWidth={2} aria-hidden="true" /> {t.launcher.play}
         </button>
       )
     case 'error':
       return (
         <button {...common} onClick={run(() => act('download:start'))}>
-          <RotateCcw size={20} strokeWidth={2} aria-hidden="true" /> Tentar de novo
+          <RotateCcw size={20} strokeWidth={2} aria-hidden="true" /> {t.launcher.retry}
         </button>
       )
   }
@@ -148,10 +143,11 @@ function MainAction({ state }: { state: LauncherState }): React.JSX.Element {
 function CancelButton(): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [armed, setArmed] = useState(false)
+  const t = useT()
   useEffect(() => {
     if (!armed) return
-    const t = setTimeout(() => setArmed(false), 4000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setArmed(false), 4000)
+    return () => clearTimeout(timer)
   }, [armed])
   return (
     <button
@@ -164,24 +160,25 @@ function CancelButton(): React.JSX.Element {
       }}
     >
       <X size={16} strokeWidth={2} aria-hidden="true" />
-      {armed ? 'Clique de novo para apagar o download' : 'Cancelar download'}
+      {armed ? t.launcher.cancelConfirm : t.launcher.cancel}
     </button>
   )
 }
 
 function SecondaryAction({ phase }: { phase: Phase }): React.JSX.Element | null {
   const act = useLauncher((s) => s.act)
+  const t = useT()
   if (phase === 'resolving' || phase === 'downloading' || phase === 'paused' || phase === 'error') return <CancelButton />
   if (phase === 'ready')
     return (
       <button className="botao-texto" onClick={() => void act('game:openFolder')}>
-        <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Abrir pasta do jogo
+        <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.launcher.openGameFolder}
       </button>
     )
   if (phase === 'idle' || phase === 'unconfigured')
     return (
       <button className="botao-texto" onClick={() => void act('game:locate')}>
-        <FolderSearch size={16} strokeWidth={2} aria-hidden="true" /> Já tenho o jogo
+        <FolderSearch size={16} strokeWidth={2} aria-hidden="true" /> {t.launcher.haveGame}
       </button>
     )
   return null
@@ -189,15 +186,16 @@ function SecondaryAction({ phase }: { phase: Phase }): React.JSX.Element | null 
 
 export function CommandBar({ state }: { state: LauncherState }): React.JSX.Element {
   const progress = useLauncher((s) => s.progress)
+  const t = useT()
   const { phase, steps } = state
   const fraction = shownFraction(phase, progress, steps)
   const muted = phase === 'idle' || phase === 'unconfigured' || phase === 'resolving'
 
   return (
-    <section className="comando" aria-label="Download do jogo">
+    <section className="comando" aria-label={t.launcher.commandAria}>
       <div className="comando__numero">
         <span className="rotulo" data-erro={phase === 'error' || undefined}>
-          {PHASE_LABEL[phase]}
+          {t.launcher.phase[phase]}
         </span>
         <span className="numero-grande num" data-apagado={muted || undefined}>
           {phase === 'unconfigured' ? '—' : <Tabular text={formatPercent(fraction)} />}
@@ -207,7 +205,7 @@ export function CommandBar({ state }: { state: LauncherState }): React.JSX.Eleme
 
       <div className="comando__centro">
         {phase === 'postInstall' ? <Steps steps={steps} /> : <Instruments phase={phase} progress={progress} size={state.size} />}
-        <ProgressTimeline fraction={fraction} indeterminate={phase === 'resolving'} label={`Progresso: ${PHASE_LABEL[phase]}`} />
+        <ProgressTimeline fraction={fraction} indeterminate={phase === 'resolving'} label={t.launcher.progressAria(t.launcher.phase[phase])} />
       </div>
 
       <div className="comando__acoes">

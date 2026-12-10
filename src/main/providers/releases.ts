@@ -17,14 +17,17 @@ export interface ReleaseInfo {
   assets: ReleaseAsset[]
   /** texto da release (changelog, markdown do GitHub); cortado em 40 mil caracteres */
   notes: string
-  /** página da release no github.com; null se a API mandou outro endereço */
+  /** página da release no mesmo servidor do repositório; null se a API mandou outro endereço */
   url: string | null
 }
 
 const NOTES_MAX = 40_000
 
-/** Converte a resposta de GET /repos/{dono}/{repo}/releases; ignora rascunhos e itens malformados. */
-export function mapGithubReleases(json: unknown): ReleaseInfo[] {
+/**
+ * Converte a resposta de GET /repos/{dono}/{repo}/releases (GitHub, Gitea e Forgejo têm o mesmo formato);
+ * ignora rascunhos e itens malformados. `origin` = servidor das páginas das releases.
+ */
+export function mapGithubReleases(json: unknown, origin = 'https://github.com'): ReleaseInfo[] {
   if (!Array.isArray(json)) return []
   const out: ReleaseInfo[] = []
   for (const r of json as Record<string, unknown>[]) {
@@ -39,7 +42,7 @@ export function mapGithubReleases(json: unknown): ReleaseInfo[] {
         .filter((a) => typeof a?.name === 'string' && typeof a?.browser_download_url === 'string')
         .map((a) => ({ name: a.name as string, url: a.browser_download_url as string, size: typeof a.size === 'number' ? a.size : 0 })),
       notes: typeof r.body === 'string' ? r.body.slice(0, NOTES_MAX) : '',
-      url: typeof r.html_url === 'string' && /^https:\/\/github\.com\//.test(r.html_url) ? r.html_url : null
+      url: typeof r.html_url === 'string' && r.html_url.startsWith(`${origin}/`) ? r.html_url : null
     })
   }
   // mais nova primeiro, pela data de publicação (a ordem da API segue a criação da tag)
@@ -60,6 +63,32 @@ export function hasUpdate(installed: { tag: string; publishedAt: string } | null
   if (!installed || !latest) return false
   if (latest.tag === installed.tag) return false
   return latest.publishedAt > installed.publishedAt
+}
+
+/**
+ * Arquivo de soma SHA-256 publicado junto: "<arquivo>.sha256" ou um SHA256SUMS(.txt). null = não há.
+ */
+export function pickChecksumAsset(release: ReleaseInfo, assetName: string): ReleaseAsset | null {
+  const low = (s: string): string => s.toLowerCase()
+  return (
+    release.assets.find((a) => low(a.name) === low(`${assetName}.sha256`)) ??
+    release.assets.find((a) => /^sha256sums(\.txt)?$/i.test(a.name)) ??
+    null
+  )
+}
+
+/**
+ * Lê o hash de `assetName` num arquivo de somas ("<hash>  <nome>", "<hash> *<nome>" ou só "<hash>"
+ * quando é o .sha256 do próprio arquivo). null = o arquivo não lista esse nome.
+ */
+export function checksumFor(text: string, assetName: string, single: boolean): string | null {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  for (const line of lines) {
+    const m = line.match(/^([a-f0-9]{64})(?:\s+\*?(.+))?$/i)
+    if (!m) continue
+    if (m[2] ? m[2].trim().split(/[\\/]/).pop()!.toLowerCase() === assetName.toLowerCase() : single) return m[1].toLowerCase()
+  }
+  return null
 }
 
 /** Escolhe o arquivo da release pelo curinga do providers.json. */

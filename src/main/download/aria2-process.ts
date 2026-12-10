@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { t } from '../../shared/i18n'
 import { Aria2Rpc } from './aria2-rpc'
 
 /** Caminho do aria2c.exe: em dev vem de resources/bin; empacotado, de resources/bin do instalador. */
@@ -47,7 +48,7 @@ export class Aria2Process {
   async start(opts: Aria2Options): Promise<Aria2Rpc> {
     if (this.running && this.rpc) return this.rpc
     const bin = aria2Binary()
-    if (!existsSync(bin)) throw new Error(`aria2c não encontrado em ${bin}`)
+    if (!existsSync(bin)) throw new Error(t().download.aria2NotFound(bin))
 
     const port = await freePort()
     const secret = randomBytes(24).toString('hex')
@@ -88,7 +89,7 @@ export class Aria2Process {
       stderr = (stderr + d.toString()).slice(-2000)
     })
     const exited = new Promise<never>((_, reject) => {
-      this.child?.once('exit', (code) => reject(new Error(`aria2 saiu (código ${code}): ${stderr.trim()}`)))
+      this.child?.once('exit', (code) => reject(new Error(t().download.aria2Exited(code, stderr.trim()))))
     })
     this.child.once('exit', () => {
       this.child = null

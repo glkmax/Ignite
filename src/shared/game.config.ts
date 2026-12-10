@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 /**
  * Configuração do jogo. É o único arquivo que precisa mudar para trocar de jogo.
  * O magnet fica aqui (lido só no processo principal) e nunca é enviado pelo renderer.
@@ -26,7 +28,7 @@ export interface GameConfig {
   launchArgs: string[]
   /** Crédito do vídeo de fundo (exibido nas configurações). */
   /** crédito da arte de fundo; url null = só texto, sem link */
-  videoCredit: { label: string; url: string | null }
+  videoCredit: { label: () => string; url: string | null }
 }
 
 /**
@@ -40,12 +42,13 @@ export const TEST_MAGNET =
   '&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F'
 
 export const gameConfig: GameConfig = {
-  name: 'Projeto Aurora',
+  name: 'Ignite',
   tagline: '',
   magnet: '',
   estimatedSize: 208 * 1024 ** 3, // 208 GB só do jogo (base 1024, como o Explorador do Windows mostra)
   installFolderName: 'GameVI',
   executable: 'game_scarlett_master.exe',
   launchArgs: [],
-  videoCredit: { label: 'Arte de fundo e logo: material oficial do jogo', url: null }
+  // label é função: o texto vem do dicionário no idioma atual, resolvido ao montar o estado
+  videoCredit: { label: () => t().download.videoCredit, url: null }
 }

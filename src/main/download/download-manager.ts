@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { app } from 'electron'
 import { formatBytes } from '../../shared/format'
 import { TEST_MAGNET, type GameConfig } from '../../shared/game.config'
+import { t } from '../../shared/i18n'
 import type { GameState, Phase, ProgressInfo, StepInfo } from '../../shared/ipc'
 import { runPipeline } from '../post-install/pipeline'
 import { loadSteps, peekPlan, peekSteps } from '../post-install/plan-file'
@@ -42,7 +43,8 @@ export class DownloadManager {
   private phase: Phase = 'idle'
   private progress: ProgressInfo | null = null
   private steps: StepInfo[] = peekSteps().map((s) => ({ id: s.id, label: s.label, status: 'pending' }))
-  private error: string | null = null
+  /** função: o texto é gerado ao montar o estado, no idioma atual */
+  private error: (() => string) | null = null
   private diskChecked = false
   private userPaused = false
   private cancelling = false
@@ -87,8 +89,8 @@ export class DownloadManager {
   resolveInstallDir(chosen: string): string {
     const name = safeFolderName(basename(chosen))
     const dir = join(dirname(chosen), name)
-    if (resolve(dir) === resolve(dirname(dir))) throw new Error('Escolha uma pasta, não a raiz do disco.')
-    if (existsSync(dir) && !statSync(dir).isDirectory()) throw new Error(`Já existe um arquivo chamado "${name}" aí. Escolha outro nome.`)
+    if (resolve(dir) === resolve(dirname(dir))) throw new Error(t().download.pickFolderNotRoot)
+    if (existsSync(dir) && !statSync(dir).isDirectory()) throw new Error(t().download.fileExists(name))
     return dir
   }
 
@@ -109,9 +111,9 @@ export class DownloadManager {
       installDir: this.installDir,
       progress: this.progress,
       steps: this.steps,
-      error: this.error,
+      error: this.error ? this.error() : null,
       speedLimitKiB: this.persisted.speedLimitKiB,
-      videoCredit: this.config.videoCredit,
+      videoCredit: { label: this.config.videoCredit.label(), url: this.config.videoCredit.url },
       executableName: basename(this.config.executable),
       adopted: this.persisted.adopted,
       size: this.size
@@ -161,16 +163,14 @@ export class DownloadManager {
     return this.enqueue(async () => {
       if (this.phase === 'error') return this.retry()
       if (this.phase !== 'idle') return
-      if (!this.magnet) throw new Error('Link do jogo ainda não configurado.')
+      if (!this.magnet) throw new Error(t().download.notConfigured)
       // antes de começar do zero: cabe no disco? (o tamanho real é conferido de novo quando o torrent informar)
       // a estimativa é do jogo real: com o magnet de teste (dev) ela não bloqueia
       const size = this.size
       if (size && this.persisted.download === 'none' && (size.exact || this.config.magnet || peekPlan().magnet)) {
         const free = await freeSpace(this.installDir)
         if (free !== null && free < size.bytes * 1.02) {
-          throw new Error(
-            `Espaço insuficiente: o jogo precisa de ${size.exact ? '' : 'cerca de '}${formatBytes(size.bytes)} e há ${formatBytes(free)} livres nesse disco. Escolha outra pasta ou libere espaço.`
-          )
+          throw new Error(t().download.notEnoughSpaceStart(formatBytes(size.bytes), size.exact, formatBytes(free)))
         }
       }
       await this.addFromDisk(false)
@@ -256,7 +256,7 @@ export class DownloadManager {
 
   /** Recebe o caminho escolhido no seletor e grava como pasta de instalação. */
   setInstallDir(chosen: string): string {
-    if (this.phase !== 'idle' && this.phase !== 'unconfigured') throw new Error('Não dá para trocar a pasta com o download em andamento.')
+    if (this.phase !== 'idle' && this.phase !== 'unconfigured') throw new Error(t().download.cantChangeFolder)
     const dir = this.resolveInstallDir(chosen)
     this.persist({ installDir: dir })
     this.emitState()
@@ -286,7 +286,7 @@ export class DownloadManager {
   adoptExisting(dir: string): Promise<void> {
     return this.enqueue(async () => {
       if (!['idle', 'unconfigured', 'error'].includes(this.phase) || this.persisted.download === 'complete') {
-        throw new Error('Pare ou cancele o download antes de apontar um jogo já instalado.')
+        throw new Error(t().download.stopBeforeAdopt)
       }
       // erro no meio de um download: solta o torrent antes de trocar de pasta
       if (this.gid && this.aria.running) await this.rpc().call('aria2.forceRemove', this.gid).catch(() => undefined)
@@ -336,11 +336,11 @@ export class DownloadManager {
   }
 
   play(): void {
-    if (this.phase !== 'ready') throw new Error('O jogo ainda não está pronto.')
-    if (!this.config.executable) throw new Error('Executável do jogo ainda não configurado.')
+    if (this.phase !== 'ready') throw new Error(t().download.notReady)
+    if (!this.config.executable) throw new Error(t().download.exeNotConfigured)
     const exe = resolve(this.installDir, this.config.executable)
-    if (!exe.startsWith(resolve(this.installDir) + sep)) throw new Error('Caminho do executável inválido.')
-    if (!existsSync(exe)) throw new Error(`Executável não encontrado: ${exe}`)
+    if (!exe.startsWith(resolve(this.installDir) + sep)) throw new Error(t().download.exeInvalidPath)
+    if (!existsSync(exe)) throw new Error(t().download.exeNotFound(exe))
     const child = spawn(exe, this.config.launchArgs, { cwd: dirname(exe), detached: true, stdio: 'ignore' })
     child.unref()
   }
@@ -355,7 +355,7 @@ export class DownloadManager {
 
   private rpc(): Aria2Rpc {
     const r = this.aria.rpc
-    if (!r) throw new Error('aria2 não está rodando.')
+    if (!r) throw new Error(t().download.aria2NotRunning)
     return r
   }
 
@@ -484,12 +484,18 @@ export class DownloadManager {
         case 'complete':
           await this.onComplete()
           return
-        case 'error':
+        case 'error': {
           this.stopPolling()
-          this.error = m.message
+          // regenera no idioma atual; o texto do aria2 (errorMessage) passa como veio
+          const meta = this.isMetadata
+          this.error = () => {
+            const r = mapStatus(s, meta)
+            return r.kind === 'error' ? r.message : m.message
+          }
           this.persist({ download: 'paused' })
           this.setPhase('error')
           return
+        }
         case 'removed':
           if (!this.cancelling) {
             this.stopPolling()
@@ -501,7 +507,8 @@ export class DownloadManager {
       // aria2 caiu ou não respondeu: vira erro recuperável (retomar re-adiciona do disco)
       if (!this.aria.running) {
         this.stopPolling()
-        this.error = `O motor de download parou: ${(err as Error).message}`
+        const msg = (err as Error).message
+        this.error = () => t().download.engineStopped(msg)
         this.setPhase('error')
       }
     } finally {
@@ -517,7 +524,7 @@ export class DownloadManager {
       if (free < needed * 1.02) {
         if (this.gid) await this.rpc().call('aria2.forcePause', this.gid).catch(() => undefined)
         this.stopPolling()
-        this.error = `Espaço insuficiente: faltam baixar ${formatBytes(needed)} e há ${formatBytes(free)} livres. Libere espaço ou escolha outra pasta.`
+        this.error = () => t().download.notEnoughSpaceRunning(formatBytes(needed), formatBytes(free))
         this.persist({ download: 'paused' })
         this.setPhase('error')
         return false
@@ -559,7 +566,9 @@ export class DownloadManager {
       this.error = null
       this.setPhase('ready')
     } catch (err) {
-      this.error = (err as Error).message
+      // erro do pipeline: o texto já vem pronto (idioma do momento em que foi lançado)
+      const msg = (err as Error).message
+      this.error = () => msg
       this.setPhase('error')
     }
   }

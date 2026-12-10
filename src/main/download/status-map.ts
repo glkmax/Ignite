@@ -1,3 +1,4 @@
+import { t } from '../../shared/i18n'
 import type { Aria2Status } from './aria2-rpc'
 
 export type MappedStatus =
@@ -14,16 +15,9 @@ const num = (v: string | undefined): number => {
   return Number.isFinite(n) ? n : 0
 }
 
-/** Mensagens do aria2 traduzidas para o jogador; o resto passa como veio. */
-const ERROR_CODES: Record<string, string> = {
-  '2': 'A conexão expirou. Verifique a internet e tente de novo.',
-  '3': 'Recurso não encontrado.',
-  '6': 'Falha de rede.',
-  '9': 'Espaço em disco insuficiente.',
-  '13': 'Arquivo já existe.',
-  '15': 'Não foi possível abrir um arquivo para escrita.',
-  '16': 'Não foi possível criar a pasta ou o arquivo.',
-  '17': 'Erro de leitura/escrita no disco.'
+/** Mensagens do aria2 traduzidas para o jogador (idioma atual); o resto passa como veio. */
+function aria2ErrorMessage(s: Aria2Status): string {
+  return (s.errorCode && t().download.errorCodes[s.errorCode]) || s.errorMessage || t().download.unknownError
 }
 
 /**
@@ -54,9 +48,9 @@ export function mapStatus(s: Aria2Status, isMetadata: boolean): MappedStatus {
     case 'paused':
       return isMetadata ? { kind: 'resolving' } : { kind: 'paused', completed, total }
     case 'complete':
-      return isMetadata ? { kind: 'error', message: 'Os metadados do torrent chegaram, mas o download não começou.' } : { kind: 'complete' }
+      return isMetadata ? { kind: 'error', message: t().download.metadataNoDownload } : { kind: 'complete' }
     case 'error':
-      return { kind: 'error', message: (s.errorCode && ERROR_CODES[s.errorCode]) || s.errorMessage || 'Erro desconhecido no download.' }
+      return { kind: 'error', message: aria2ErrorMessage(s) }
     case 'removed':
     default:
       return { kind: 'removed' }

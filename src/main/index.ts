@@ -9,8 +9,10 @@ import { ProviderManager } from './providers/provider-manager'
 import { applyContentSecurityPolicy, ensureSingleInstance } from './security'
 import { createMainWindow } from './window'
 import { useLauncherDataDir } from './data-dir'
+import { initLocale, localeState, setLocalePref } from './locale'
+import { isLocalePref, t } from '../shared/i18n'
 
-const APP_ID = 'br.com.launcher.projetoaurora'
+const APP_ID = 'com.glkmax.ignite'
 const isDev = !app.isPackaged
 
 useLauncherDataDir()
@@ -60,7 +62,7 @@ type Handler<C extends InvokeChannel> = (...args: InvokeMap[C]['args']) => Promi
 function handle<C extends InvokeChannel>(channel: C, fn: Handler<C>): void {
   ipcMain.handle(channel, async (event, ...args): Promise<Result<InvokeMap[C]['ret']>> => {
     // só aceita chamadas da nossa janela
-    if (!win || event.sender !== win.webContents) return { ok: false, error: 'origem não autorizada' }
+    if (!win || event.sender !== win.webContents) return { ok: false, error: t().portsConfig.main.unauthorizedOrigin }
     try {
       return { ok: true, data: await fn(...(args as InvokeMap[C]['args'])) }
     } catch (err) {
@@ -71,9 +73,10 @@ function handle<C extends InvokeChannel>(channel: C, fn: Handler<C>): void {
 
 async function boot(): Promise<void> {
   applyContentSecurityPolicy(isDev)
+  initLocale()
 
   // o jogo e os providers têm gerenciadores próprios; o renderer recebe um estado só
-  const fullState = (game: GameState = manager.getState()): LauncherState => ({ ...game, providers: providers.getState() })
+  const fullState = (game: GameState = manager.getState()): LauncherState => ({ ...game, providers: providers.getState(), ...localeState() })
   const manager: DownloadManager = new DownloadManager(gameConfig, {
     onState: (state) => {
       send('state:changed', fullState(state))
@@ -106,8 +109,8 @@ async function boot(): Promise<void> {
     const suggested = providers.portsDir
     await mkdir(suggested, { recursive: true }).catch(() => undefined)
     const r = await dialog.showOpenDialog(win, {
-      title: 'Escolha a pasta dos ports (cada port fica numa subpasta dela)',
-      buttonLabel: 'Usar esta pasta',
+      title: t().portsConfig.main.portsDirTitle,
+      buttonLabel: t().portsConfig.main.useThisFolder,
       defaultPath: suggested,
       properties: ['openDirectory', 'createDirectory', 'dontAddToRecent']
     })
@@ -116,7 +119,7 @@ async function boot(): Promise<void> {
   }
 
   const str = (v: unknown, what: string): string => {
-    if (typeof v !== 'string' || !v) throw new Error(`${what} inválido`)
+    if (typeof v !== 'string' || !v) throw new Error(t().portsConfig.main.invalidArg(what))
     return v
   }
 
@@ -128,9 +131,9 @@ async function boot(): Promise<void> {
   async function askInstallDir(): Promise<string | null> {
     if (!win) return null
     const r = await dialog.showSaveDialog(win, {
-      title: 'Onde instalar o jogo?',
-      buttonLabel: 'Instalar aqui',
-      nameFieldLabel: 'Pasta do jogo',
+      title: t().portsConfig.main.installDirTitle,
+      buttonLabel: t().portsConfig.main.installHere,
+      nameFieldLabel: t().portsConfig.main.gameFolderField,
       defaultPath: manager.installDir,
       properties: ['createDirectory', 'dontAddToRecent']
     })
@@ -152,11 +155,11 @@ async function boot(): Promise<void> {
   handle('download:cancel', () => manager.cancel())
   handle('download:chooseDir', () => askInstallDir())
   handle('download:setSpeedLimit', (kib) => {
-    if (typeof kib !== 'number' || !Number.isFinite(kib) || kib < 0) throw new Error('limite inválido')
+    if (typeof kib !== 'number' || !Number.isFinite(kib) || kib < 0) throw new Error(t().portsConfig.main.invalidLimit)
     return manager.setSpeedLimit(kib)
   })
   handle('game:play', async (option) => {
-    if (option !== undefined && (!Number.isInteger(option) || option < 0 || option > 20)) throw new Error('opção inválida')
+    if (option !== undefined && (!Number.isInteger(option) || option < 0 || option > 20)) throw new Error(t().portsConfig.main.invalidOption)
     // com providers configurados, joga pelo script do provider escolhido; sem eles, abre o exe do jogo
     if (providers.hasProviders) {
       // erro aparece na linha do provider (estado), sem aviso duplicado
@@ -170,7 +173,7 @@ async function boot(): Promise<void> {
   })
   handle('provider:select', (id) => providers.select(str(id, 'provider')))
   handle('provider:install', async (id, tag) => {
-    if (tag !== null && typeof tag !== 'string') throw new Error('versão inválida')
+    if (tag !== null && typeof tag !== 'string') throw new Error(t().portsConfig.main.invalidVersion)
     if (providers.needsPortsDir && !(await askPortsDir())) return
     // o erro fica no próprio provider (estado); não duplica no aviso geral
     await providers.install(str(id, 'provider'), tag).catch(() => undefined)
@@ -182,18 +185,20 @@ async function boot(): Promise<void> {
     if (err) throw new Error(err)
   })
   handle('provider:check', () => providers.checkUpdates())
+  handle('provider:watch', (on) => providers.watch(on === true))
   handle('provider:setPrerelease', (show) => providers.setPrerelease(show === true))
   handle('shell:openLink', async (raw) => {
     const url = new URL(str(raw, 'link'))
-    if (url.protocol !== 'https:') throw new Error('Só links https abrem fora do launcher.')
+    if (url.protocol !== 'https:') throw new Error(t().portsConfig.main.httpsOnly)
     await shell.openExternal(url.toString())
   })
   handle('provider:notes', (id) => providers.notes(str(id, 'provider')))
   handle('provider:openPage', async (id, tag) => {
-    if (tag !== null && typeof tag !== 'string') throw new Error('versão inválida')
-    const url = new URL(providers.pageUrl(str(id, 'provider'), tag))
-    // só abre o GitHub: o endereço vem da API, não do renderer
-    if (url.protocol !== 'https:' || url.hostname !== 'github.com') throw new Error('Endereço fora do GitHub recusado.')
+    if (tag !== null && typeof tag !== 'string') throw new Error(t().portsConfig.main.invalidVersion)
+    const pid = str(id, 'provider')
+    const url = new URL(providers.pageUrl(pid, tag))
+    // só abre o servidor do port (GitHub ou o do providers.json): o endereço vem da API, não do renderer
+    if (url.protocol !== 'https:' || url.origin !== providers.originOf(pid)) throw new Error(t().portsConfig.main.pageOutsideServer)
     await shell.openExternal(url.toString())
   })
   handle('saves:overview', (id) => providers.savesOverview(str(id, 'provider')))
@@ -206,15 +211,15 @@ async function boot(): Promise<void> {
     const f = from as unknown as Record<string, unknown> | null
     if (f && typeof f.port === 'string') return providers.restoreSaves(str(id, 'provider'), { port: f.port })
     if (f && typeof f.copy === 'string') return providers.restoreSaves(str(id, 'provider'), { copy: f.copy })
-    throw new Error('origem dos saves inválida')
+    throw new Error(t().portsConfig.main.invalidSavesSource)
   })
   handle('saves:importFolder', async (id) => {
     const pid = str(id, 'provider')
     if (!win) return null
     const game = manager.installDir
     const r = await dialog.showOpenDialog(win, {
-      title: 'Escolha a pasta do port de onde vêm os saves (ou a própria pasta de saves)',
-      buttonLabel: 'Trazer saves desta pasta',
+      title: t().portsConfig.main.importSavesTitle,
+      buttonLabel: t().portsConfig.main.importSavesButton,
       // ports soltos costumam ficar ao lado do jogo (ex.: D:\GTA6\Clancy-1.6.2)
       defaultPath: game ? dirname(game) : undefined,
       properties: ['openDirectory', 'dontAddToRecent']
@@ -222,7 +227,7 @@ async function boot(): Promise<void> {
     if (r.canceled || !r.filePaths[0]) return null
     return providers.restoreFromFolder(pid, r.filePaths[0])
   })
-  handle('saves:deleteCopy', (key) => providers.deleteSaveCopy(str(key, 'cópia')))
+  handle('saves:deleteCopy', (key) => providers.deleteSaveCopy(str(key, t().portsConfig.main.argCopy)))
   handle('saves:openCopies', async () => {
     await mkdir(providers.saves.folder, { recursive: true })
     const err = await shell.openPath(providers.saves.folder)
@@ -238,14 +243,14 @@ async function boot(): Promise<void> {
     if (!win) return null
     const exe = manager.getState().executableName
     const r = await dialog.showOpenDialog(win, {
-      title: `Onde está o ${exe}?`,
-      buttonLabel: 'Usar esta pasta',
+      title: t().portsConfig.main.locateTitle(exe),
+      buttonLabel: t().portsConfig.main.useThisFolder,
       defaultPath: manager.defaultInstallParent,
       properties: ['openDirectory', 'dontAddToRecent']
     })
     if (r.canceled || !r.filePaths[0]) return null
     const dir = await manager.findGameFolder(r.filePaths[0])
-    if (!dir) throw new Error(`Não achei o ${exe} nessa pasta. Escolha a pasta onde ele está.`)
+    if (!dir) throw new Error(t().portsConfig.main.locateNotFound(exe))
     await manager.adoptExisting(dir)
     return dir
   })
@@ -258,6 +263,13 @@ async function boot(): Promise<void> {
   handle('window:minimize', () => win?.minimize())
   handle('window:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()))
   handle('window:close', () => win?.close())
+  handle('settings:setLocale', async (pref) => {
+    if (!isLocalePref(pref)) throw new Error('invalid language')
+    setLocalePref(pref)
+    await providers.reloadConfig()
+    send('state:changed', fullState())
+  })
+
   handle('shell:openCredit', async () => {
     if (gameConfig.videoCredit.url) await shell.openExternal(gameConfig.videoCredit.url)
   })
@@ -266,6 +278,12 @@ async function boot(): Promise<void> {
   win.on('closed', () => {
     win = null
   })
+  // jogando, a janela fica minimizada: sem verificação automática de versões até ela voltar
+  // o estado vem do próprio evento: no 'minimize', isMinimized() às vezes ainda responde false
+  win.on('minimize', () => providers.setWindowShown(false))
+  win.on('hide', () => providers.setWindowShown(false))
+  win.on('restore', () => providers.setWindowShown(true))
+  win.on('show', () => providers.setWindowShown(!win?.isMinimized()))
 
   // estado inicial só depois da janela existir (para a barra de tarefas refletir)
   await manager.init()

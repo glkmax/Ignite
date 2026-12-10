@@ -19,9 +19,9 @@ Pode editar com o launcher aberto: ele recarrega sozinho.
 | Campo | Obrigatório | O que é |
 |---|---|---|
 | `id` | sim | identificador: letras minúsculas, números e hífen. Vira o nome da subpasta. Não mude depois de publicado. |
-| `name` | sim | nome na tela |
-| `description` | não | uma ou duas frases |
-| `repo` | sim | `"dono/repositorio"`, como na URL do GitHub (repositório público) |
+| `name` | sim | nome na tela. Texto simples ou um por idioma (ver [Textos por idioma](#textos-por-idioma)) |
+| `description` | não | uma ou duas frases. Texto simples ou um por idioma |
+| `repo` | sim | `"dono/repositorio"` para o GitHub, ou o endereço https do repositório num servidor Gitea/Forgejo (ex.: `"https://git.gtahub.st/gamingwithhomie69/larpcity"`; pode colar o link da página de releases). Também aceita uma lista: `["larpcity/larp", "https://git.gtahub.st/gamingwithhomie69/larpcity"]` = o primeiro é o principal e os outros são reservas, na ordem; a reserva só é usada quando o anterior não carrega ou não tem nenhuma versão com o arquivo do port, e toda verificação tenta o principal primeiro de novo. Repositório público. Só baixa do próprio servidor do repositório. Se a release publica `SHA256SUMS.txt` ou `<arquivo>.sha256`, o launcher confere o arquivo baixado antes de extrair |
 | `asset` | não | arquivo da release na **primeira** instalação; curinga `*` e `?`. Padrão `"*.zip"`. Aceita .zip, .7z e .tar.gz |
 | `updateAsset` | não | arquivo usado quando o provider **já está instalado** (ex.: o `...-UPDATE.zip`). Sem ele, usa sempre `asset` |
 | `preserve` | não | lista de arquivos/pastas que uma atualização nunca sobrescreve se já existirem (saves, configurações). Ex.: `["data", "options.ini"]` |
@@ -31,6 +31,27 @@ Pode editar com o launcher aberto: ele recarrega sozinho.
 | `play` | sim | ação que abre o jogo. Com **lista**, cada item vira um botão (cada um precisa de `label`) |
 
 Se o arquivo da release tiver uma única pasta na raiz (comum no GitHub), o launcher entra nela ao extrair.
+
+## Textos por idioma
+
+O launcher abre em inglês, ou em português em Windows do Brasil (o jogador troca em Ajustes). Os textos que
+aparecem na tela (`name`, `description` e o `label` das ações) aceitam texto simples, igual para todos, ou um
+objeto com um texto por idioma:
+
+```json
+"description": {
+  "en": "LarpCity port for NVIDIA cards (Windows).",
+  "pt-BR": "Port do LarpCity para placas NVIDIA (Windows)."
+}
+```
+
+| Chave | Idioma |
+|---|---|
+| `en` | inglês |
+| `pt-BR` | português do Brasil |
+
+Vale o texto do idioma atual; se ele faltar, o inglês; se o inglês também faltar, o primeiro da lista.
+Só essas duas chaves são aceitas, e nenhum texto pode ficar vazio. Trocar o idioma em Ajustes troca os textos na hora.
 
 ## Ações (`setup`, `play`)
 
@@ -52,7 +73,7 @@ Forma curta: só o caminho, `"play": "{port}\\jogar.bat"`. Forma completa:
 - `cwd`: pasta de trabalho. Padrão: a pasta do arquivo em `run`.
 - `console`: `true` mostra a janela preta (bom para `.bat` que pergunta algo). Padrão `false`.
 - `env`: variáveis extras.
-- `label`: nome do botão (só em `play` com mais de uma forma de jogar).
+- `label`: nome do botão (só em `play` com mais de uma forma de jogar). Texto simples ou um por idioma (ver [Textos por idioma](#textos-por-idioma)).
 - `admin`: pede permissão de administrador (janela UAC). Se o jogador recusar, é erro — a menos que `optional` seja `true`.
 - `optional` (setup): falhou ou foi recusado? segue em frente.
 - `once` (setup): roda só na primeira instalação, não nas atualizações.

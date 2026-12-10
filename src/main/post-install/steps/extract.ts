@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { t } from '../../../shared/i18n'
 
 export function find7z(binDir: string): string {
   const candidates = [
@@ -14,7 +15,7 @@ export function find7z(binDir: string): string {
     join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', '7-Zip', '7z.exe')
   ]
   const found = candidates.find((p) => existsSync(p))
-  if (!found) throw new Error('7z.exe não encontrado (esperado em resources/bin).')
+  if (!found) throw new Error(t().download.sevenZipNotFound)
   return found
 }
 
@@ -29,11 +30,11 @@ function run7z(exe: string, archive: string, dest: string, report: (f: number) =
       const m = [...text.matchAll(/(\d{1,3})%/g)].pop()
       if (m) report(Math.min(Number(m[1]), 100) / 100)
     })
-    child.once('error', (e) => reject(new Error(`Não consegui abrir o 7-Zip: ${e.message}`)))
+    child.once('error', (e) => reject(new Error(t().download.sevenZipOpenFailed(e.message))))
     child.once('exit', (code) => {
       if (code === 0) return resolve()
       const line = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => /error|can not|cannot|wrong|missing/i.test(l)).pop()
-      reject(new Error(`7-Zip falhou (código ${code})${line ? `: ${line}` : ''}`))
+      reject(new Error(t().download.sevenZipFailed(code, line)))
     })
   })
 }
@@ -49,7 +50,7 @@ export async function extractArchive(
   flatten: boolean,
   report: (f: number) => void
 ): Promise<void> {
-  if (!existsSync(archive)) throw new Error(`Arquivo não encontrado: ${archive}`)
+  if (!existsSync(archive)) throw new Error(t().download.archiveNotFound(archive))
   const staging = join(target, '_launcher_extract')
   await rm(staging, { recursive: true, force: true })
   await mkdir(staging, { recursive: true })

@@ -3,6 +3,8 @@
  * Toda chamada invoke devolve Result<T>; eventos do main levam um único payload.
  */
 
+import type { Locale, LocalePref } from './i18n/locale'
+
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
 export type Phase =
@@ -61,6 +63,10 @@ export interface ProviderInfo {
   name: string
   description: string
   repo: string
+  /** onde estão as releases: "GitHub" ou o servidor (ex.: git.exemplo.com) */
+  site: string
+  /** usando um repositório reserva: lugar do principal, que não carregou ou não tem versão; null = no principal */
+  fallbackFrom: string | null
   installed: { tag: string; name: string; publishedAt: string; prerelease: boolean } | null
   /** todas as versões (a tela filtra pre-release pela caixa) */
   versions: ProviderVersion[]
@@ -148,6 +154,10 @@ export interface ProvidersState {
   /** false = ainda não perguntou (vai perguntar no primeiro Instalar) */
   portsDirChosen: boolean
   checking: boolean
+  /** quando terminou a última verificação de versões (ms); null = ainda não verificou */
+  lastCheckAt: number | null
+  /** intervalo da verificação automática com a tela de ports à vista (ms) */
+  autoCheckMs: number
   /** providers.json com erro */
   configError: string | null
 }
@@ -170,10 +180,16 @@ export interface LauncherState {
   /** tamanho do download: exato (torrent ou xl do magnet) ou estimado (game.config) */
   size: { bytes: number; exact: boolean } | null
   providers: ProvidersState
+  /** idioma da tela agora */
+  locale: Locale
+  /** escolha nos Ajustes ('auto' = segue o Windows) */
+  localePref: LocalePref
+  /** idioma que o Windows indica (mostrado em "Automático (...)") */
+  systemLocale: Locale
 }
 
 /** Estado do jogo (DownloadManager); o main junta os providers antes de enviar. */
-export type GameState = Omit<LauncherState, 'providers'>
+export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale'>
 
 export interface DiskInfo {
   dir: string
@@ -201,6 +217,7 @@ export interface InvokeMap {
   'window:maximize': { args: []; ret: void }
   'window:close': { args: []; ret: void }
   'shell:openCredit': { args: []; ret: void }
+  'settings:setLocale': { args: [pref: LocalePref]; ret: void }
   'provider:select': { args: [id: string]; ret: void }
   /** instala a versão `tag` (null = mais nova visível); também serve para atualizar */
   'provider:install': { args: [id: string, tag: string | null]; ret: void }
@@ -208,6 +225,8 @@ export interface InvokeMap {
   'provider:uninstall': { args: [id: string]; ret: void }
   'provider:openFolder': { args: [id: string]; ret: void }
   'provider:check': { args: []; ret: void }
+  /** a tela de ports está à vista: liga/desliga a verificação automática de versões */
+  'provider:watch': { args: [on: boolean]; ret: void }
   'provider:setPrerelease': { args: [show: boolean]; ret: void }
   /** changelog das versões do provider (mais nova primeiro); consulta o GitHub se ainda não tiver */
   'provider:notes': { args: [id: string]; ret: ReleaseNote[] }
@@ -256,12 +275,14 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'window:maximize',
   'window:close',
   'shell:openCredit',
+  'settings:setLocale',
   'provider:select',
   'provider:install',
   'provider:cancel',
   'provider:uninstall',
   'provider:openFolder',
   'provider:check',
+  'provider:watch',
   'provider:setPrerelease',
   'provider:notes',
   'provider:openPage',

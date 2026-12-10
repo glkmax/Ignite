@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import type { SaveCopy, SaveReason, SaveSummary } from '../../shared/ipc'
+import { t } from '../../shared/i18n'
 
 /** Cópias automáticas guardadas por port (as feitas pelo jogador não têm limite). */
 export const KEEP_AUTO = 10
@@ -84,16 +85,16 @@ export class SaveStore {
   constructor(private readonly root: string) {}
 
   private dirOf(key: string): string {
-    if (!KEY_RE.test(key)) throw new Error('Cópia de save inválida.')
+    if (!KEY_RE.test(key)) throw new Error(t().portsMain.invalidCopy)
     const d = join(this.root, ...key.split('/'))
-    if (!isInside(d, this.root)) throw new Error('Cópia de save inválida.')
+    if (!isInside(d, this.root)) throw new Error(t().portsMain.invalidCopy)
     return d
   }
 
   /** Pasta com os arquivos de uma cópia (para trazer de volta). */
   filesOf(key: string): string {
     const d = join(this.dirOf(key), 'saves')
-    if (!existsSync(d)) throw new Error('Essa cópia não existe mais.')
+    if (!existsSync(d)) throw new Error(t().portsMain.copyGone)
     return d
   }
 

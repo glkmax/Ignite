@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { t } from '../../shared/i18n'
 
 function tarPath(): string {
   return join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
@@ -16,9 +17,9 @@ function runTar(archive: string, dest: string): Promise<void> {
     let err = ''
     const child = spawn(tarPath(), ['-xf', archive, '-C', dest], { windowsHide: true })
     child.stderr.on('data', (d: Buffer) => (err += d.toString()))
-    child.once('error', (e) => reject(new Error(`Não consegui extrair: ${e.message}`)))
+    child.once('error', (e) => reject(new Error(t().portsConfig.extract.cannotStart(e.message))))
     child.once('exit', (code) =>
-      code === 0 ? resolve() : reject(new Error(`Não consegui extrair o arquivo (${err.trim().split('\n').pop() || `código ${code}`}).`))
+      code === 0 ? resolve() : reject(new Error(t().portsConfig.extract.failed(err.trim().split('\n').pop() ?? '', code)))
     )
   })
 }

@@ -16,9 +16,10 @@ import {
   X
 } from 'lucide-react'
 import { formatAgo, formatBytes, formatDate } from '@shared/format'
+import type { Messages } from '@shared/i18n'
 import type { LauncherState, ProviderInfo, ProviderTask, ProviderVersion, ReleaseNote, SaveFrom, SavesOverview } from '@shared/ipc'
 import { splitPortuguese } from '../lib/markdown'
-import { useLauncher } from '../store/launcher'
+import { useLauncher, useT } from '../store/launcher'
 import { Markdown } from './Markdown'
 import { Tabular } from './Tabular'
 
@@ -29,27 +30,22 @@ import { Tabular } from './Tabular'
  * clicar nela na linha do tempo (substitui o seletor).
  */
 
-const TASK_LABEL: Record<ProviderTask['kind'], string> = {
-  download: 'Baixando',
-  extract: 'Extraindo',
-  setup: 'Configurando',
-  remove: 'Removendo'
-}
+type T = Messages['providers']
 
-function taskText(t: ProviderTask): string {
+function taskText(task: ProviderTask, t: T): string {
   // inteiro: cabe no CTA
-  if (t.kind === 'download' && t.fraction !== null) return `${TASK_LABEL.download} ${Math.floor(t.fraction * 100)}%`
-  return TASK_LABEL[t.kind]
+  if (task.kind === 'download' && task.fraction !== null) return t.downloadingPct(Math.floor(task.fraction * 100))
+  return t.task[task.kind]
 }
 
 /** Linha de situação de um port no índice. */
-function rowMeta(p: ProviderInfo): { text: string; tone?: 'novo' | 'erro' | 'ok' } {
-  if (p.task) return { text: p.task.tag ? `${taskText(p.task)} · ${p.task.tag}` : taskText(p.task) }
-  if (p.error) return { text: 'Falhou: veja ao lado', tone: 'erro' }
-  if (p.installed && p.updateAvailable) return { text: `${p.installed.tag} · nova: ${p.latestTag}`, tone: 'novo' }
-  if (p.installed) return { text: `${p.installed.tag} instalada`, tone: 'ok' }
-  if (p.releasesError) return { text: 'Sem acesso às versões', tone: 'erro' }
-  return { text: 'Não instalado' }
+function rowMeta(p: ProviderInfo, t: T): { text: string; tone?: 'novo' | 'erro' | 'ok' } {
+  if (p.task) return { text: p.task.tag ? `${taskText(p.task, t)} · ${p.task.tag}` : taskText(p.task, t) }
+  if (p.error) return { text: t.rowFailed, tone: 'erro' }
+  if (p.installed && p.updateAvailable) return { text: t.rowUpdate(p.installed.tag, p.latestTag), tone: 'novo' }
+  if (p.installed) return { text: t.installedTag(p.installed.tag), tone: 'ok' }
+  if (p.releasesError) return { text: t.noReleasesAccess, tone: 'erro' }
+  return { text: t.notInstalled }
 }
 
 function visibleVersions(p: ProviderInfo, showPrerelease: boolean): ProviderVersion[] {
@@ -80,7 +76,8 @@ type Filtro = 'todos' | 'instalados' | 'atualizar'
 
 function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
-  const meta = rowMeta(p)
+  const t = useT().providers
+  const meta = rowMeta(p, t)
   const ref = useRef<HTMLLabelElement>(null)
   // o escolhido fica à vista quando a lista é longa
   useEffect(() => {
@@ -103,9 +100,63 @@ function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): R
   )
 }
 
+/**
+ * Liga a verificação automática de versões enquanto a tela de ports está à vista. Janela minimizada
+ * (jogando) ou escondida desliga; ao voltar, o main verifica na hora se já passou do intervalo.
+ */
+function useAutoCheck(): void {
+  useEffect(() => {
+    const sync = (): void => void window.launcher.invoke('provider:watch', document.visibilityState === 'visible')
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      void window.launcher.invoke('provider:watch', false)
+    }
+  }, [])
+}
+
+interface Novidade {
+  id: string
+  name: string
+  tag: string
+}
+
+/**
+ * Versões novas que apareceram com a tela aberta (pela verificação automática ou pelo Verificar).
+ * As que já existiam ao abrir a tela não viram aviso: o filtro Atualizar e a linha do port já mostram.
+ */
+function useNovidades(list: ProviderInfo[]): [Novidade[], () => void] {
+  const seen = useRef<Record<string, string> | null>(null)
+  const [novas, setNovas] = useState<Novidade[]>([])
+  useEffect(() => {
+    const first = seen.current === null
+    const prev = seen.current ?? {}
+    const next: Record<string, string> = {}
+    const found: Novidade[] = []
+    for (const p of list) {
+      if (!p.installed || !p.latestTag) continue
+      next[p.id] = p.latestTag
+      if (!first && p.updateAvailable && prev[p.id] !== undefined && prev[p.id] !== p.latestTag) found.push({ id: p.id, name: p.name, tag: p.latestTag })
+    }
+    seen.current = next
+    if (found.length) setNovas((old) => [...old.filter((o) => !found.some((f) => f.id === o.id)), ...found])
+    // instalou ou atualizou: o aviso daquele port sai
+    setNovas((old) => {
+      const keep = old.filter((o) => list.find((p) => p.id === o.id)?.updateAvailable)
+      return keep.length === old.length ? old : keep
+    })
+  }, [list])
+  return [novas, () => setNovas([])]
+}
+
 function Indice({ state, current }: { state: LauncherState; current: ProviderInfo }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
-  const { list, checking } = state.providers
+  const { list, checking, lastCheckAt, autoCheckMs } = state.providers
+  const [novas, limparNovas] = useNovidades(list)
+  const t = useT().providers
+  const minutos = Math.round(autoCheckMs / 60000)
+  const verificarDica = t.checkHint(lastCheckAt ? formatAgo(lastCheckAt) : null, minutos)
   const [query, setQuery] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const busca = useRef<HTMLInputElement>(null)
@@ -139,20 +190,20 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
   }, [list, query, filtro])
 
   const filtros: { id: Filtro; label: string }[] = [
-    { id: 'todos', label: 'Todos' },
-    { id: 'instalados', label: 'Instalados' },
-    { id: 'atualizar', label: 'Atualizar' }
+    { id: 'todos', label: t.filters.todos },
+    { id: 'instalados', label: t.filters.instalados },
+    { id: 'atualizar', label: t.filters.atualizar }
   ]
 
   return (
     <div className="indice">
       <div className="indice__topo">
         <h2 className="rotulo" id="indice-titulo">
-          Ports <span className="indice__total num">{list.length}</span>
+          {t.title} <span className="indice__total num">{list.length}</span>
         </h2>
-        <button className="botao-texto" onClick={() => void act('provider:check')} disabled={checking} title="Procurar versões novas dos ports instalados">
+        <button className="botao-texto" onClick={() => void act('provider:check')} disabled={checking} title={verificarDica}>
           <RefreshCw size={14} strokeWidth={2} className={checking ? 'girando' : undefined} aria-hidden="true" />
-          {checking ? 'Verificando' : 'Verificar'}
+          {checking ? t.checking : t.check}
         </button>
       </div>
 
@@ -162,8 +213,8 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
           ref={busca}
           type="search"
           className="busca__campo"
-          placeholder="Buscar port"
-          aria-label="Buscar port"
+          placeholder={t.search}
+          aria-label={t.search}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -178,7 +229,40 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
         </kbd>
       </label>
 
-      <div className="filtros" role="radiogroup" aria-label="Mostrar">
+      {novas.length > 0 && (
+        <div className="novidade" role="status">
+          <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" />
+          <span className="novidade__texto">
+            {novas.length === 1 ? (
+              <>
+                {t.newRelease(novas[0].name).before}
+                <strong>{novas[0].tag}</strong>
+                {t.newRelease(novas[0].name).after}
+              </>
+            ) : (
+              <>
+                <strong className="num">{novas.length}</strong>
+                {t.newManySuffix}
+              </>
+            )}
+          </span>
+          <button
+            className="botao-texto"
+            onClick={() => {
+              if (novas.length === 1) void act('provider:select', novas[0].id)
+              else setFiltro('atualizar')
+              limparNovas()
+            }}
+          >
+            {t.view}
+          </button>
+          <button className="botao-texto botao-icone" aria-label={t.dismiss} onClick={limparNovas}>
+            <X size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      <div className="filtros" role="radiogroup" aria-label={t.show}>
         {filtros.map((f) => (
           <label key={f.id} className="filtro" data-ativo={filtro === f.id || undefined} data-destaque={(f.id === 'atualizar' && counts.atualizar > 0) || undefined}>
             <input type="radio" name="filtro" checked={filtro === f.id} onChange={() => setFiltro(f.id)} />
@@ -194,17 +278,17 @@ function Indice({ state, current }: { state: LauncherState; current: ProviderInf
         ))}
         {shown.length === 0 && (
           <p className="indice__vazio">
-            {query ? `Nenhum port com "${query.trim()}".` : filtro === 'atualizar' ? 'Todos os instalados estão na versão mais nova.' : 'Nenhum port instalado ainda.'}
+            {query ? t.noMatch(query.trim()) : filtro === 'atualizar' ? t.allUpToDate : t.noneInstalled}
           </p>
         )}
       </div>
 
       <div className="indice__rodape">
         <button className="botao-texto botao-texto--colado" onClick={() => void act('game:openFolder')}>
-          <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Pasta do jogo
+          <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.gameFolder}
         </button>
         <button className="botao-texto" onClick={() => void act('ports:openDir')}>
-          <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Pasta dos ports
+          <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.portsFolder}
         </button>
       </div>
     </div>
@@ -257,10 +341,11 @@ function ConfirmButton({
 /** Remover apaga a pasta do port (os saves viram uma cópia antes). */
 function RemoveButton({ id }: { id: string }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
+  const t = useT().providers
   return (
     <ConfirmButton
-      label="Remover"
-      armedLabel="Clique de novo para apagar"
+      label={t.remove}
+      armedLabel={t.removeArmed}
       icon={<Trash2 size={16} strokeWidth={2} aria-hidden="true" />}
       onConfirm={() => void act('provider:uninstall', id)}
     />
@@ -285,10 +370,13 @@ function useNotes(p: ProviderInfo): Record<string, string> | null {
   return notes && notes.id === p.id ? notes.map : null
 }
 
-/** Texto da versão: começa recolhido; release bilíngue mostra a parte em português primeiro. */
+/** Texto da versão: começa recolhido; release bilíngue mostra primeiro a parte em português (tela em pt-BR) ou o original. */
 function Notas({ text }: { text: string | undefined }): React.JSX.Element {
+  const t = useT().providers
+  const ptFirst = useLauncher((s) => s.state?.locale) === 'pt-BR'
   const [aberto, setAberto] = useState(false)
-  const [original, setOriginal] = useState(false)
+  const [trocado, setTrocado] = useState(false)
+  const original = ptFirst === trocado
   const [corta, setCorta] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const split = useMemo(() => splitPortuguese(text ?? ''), [text])
@@ -298,8 +386,8 @@ function Notas({ text }: { text: string | undefined }): React.JSX.Element {
     if (el) setCorta(el.scrollHeight > el.clientHeight + 2)
   }, [shown, aberto])
 
-  if (text === undefined) return <p className="nota versao__sem">Carregando notas…</p>
-  if (!text.trim()) return <p className="nota versao__sem">Sem notas nesta versão.</p>
+  if (text === undefined) return <p className="nota versao__sem">{t.loadingNotes}</p>
+  if (!text.trim()) return <p className="nota versao__sem">{t.noNotes}</p>
   return (
     <div className="versao__notas">
       <div ref={box} className="versao__texto" data-aberto={aberto || undefined}>
@@ -308,13 +396,13 @@ function Notas({ text }: { text: string | undefined }): React.JSX.Element {
       <div className="versao__mais">
         {(corta || aberto) && (
           <button className="botao-texto botao-texto--colado" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
-            {aberto ? 'Mostrar menos' : 'Mostrar tudo'}
+            {aberto ? t.showLess : t.showAll}
           </button>
         )}
         {split.pt && (
-          <button className="botao-texto" onClick={() => setOriginal(!original)}>
+          <button className="botao-texto" onClick={() => setTrocado(!trocado)}>
             <Languages size={14} strokeWidth={2} aria-hidden="true" />
-            {original ? 'Em português' : 'Original'}
+            {original ? t.inPortuguese : t.original}
           </button>
         )}
       </div>
@@ -323,12 +411,13 @@ function Notas({ text }: { text: string | undefined }): React.JSX.Element {
 }
 
 function Badges({ v, p }: { v: ProviderVersion; p: ProviderInfo }): React.JSX.Element {
+  const t = useT().providers
   return (
     <span className="selos">
-      {v.tag === p.installed?.tag && <span className="selo" data-tom="ok">instalada</span>}
-      {v.tag === p.latestTag && <span className="selo" data-tom="novo">mais nova</span>}
-      {v.prerelease && <span className="selo">pre-release</span>}
-      {v.size === null && <span className="selo" data-tom="erro">sem arquivo</span>}
+      {v.tag === p.installed?.tag && <span className="selo" data-tom="ok">{t.badgeInstalled}</span>}
+      {v.tag === p.latestTag && <span className="selo" data-tom="novo">{t.badgeLatest}</span>}
+      {v.prerelease && <span className="selo">{t.badgePrerelease}</span>}
+      {v.size === null && <span className="selo" data-tom="erro">{t.badgeNoFile}</span>}
     </span>
   )
 }
@@ -341,6 +430,7 @@ type Aba = 'versoes' | 'saves'
  */
 function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
+  const t = useT().providers
   const versions = visibleVersions(p, showPrerelease)
   const novas = p.installed ? versions.filter((v) => v.publishedAt > p.installed!.publishedAt).length : 0
   const atual: Aba = p.hasSaves ? aba : 'versoes'
@@ -349,39 +439,39 @@ function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrere
       id: 'versoes',
       label: (
         <>
-          Versões {versions.length > 0 && <span className="num">{versions.length}</span>}
+          {t.versions} {versions.length > 0 && <span className="num">{versions.length}</span>}
         </>
       )
     },
-    ...(p.hasSaves ? [{ id: 'saves' as const, label: 'Saves' }] : [])
+    ...(p.hasSaves ? [{ id: 'saves' as const, label: t.saves }] : [])
   ]
   return (
     <section className="versoes">
       <div className="versoes__topo">
-        <div className="abas" role="tablist" aria-label={`Seções de ${p.name}`}>
-          {tabs.map((t) => (
+        <div className="abas" role="tablist" aria-label={t.sectionsOf(p.name)}>
+          {tabs.map((tab) => (
             <button
-              key={t.id}
+              key={tab.id}
               role="tab"
-              id={`aba-${t.id}-${p.id}`}
-              aria-selected={atual === t.id}
-              aria-controls={`painel-${t.id}-${p.id}`}
+              id={`aba-${tab.id}-${p.id}`}
+              aria-selected={atual === tab.id}
+              aria-controls={`painel-${tab.id}-${p.id}`}
               className="aba"
-              onClick={() => setAba(t.id)}
+              onClick={() => setAba(tab.id)}
             >
-              {t.label}
+              {tab.label}
             </button>
           ))}
           {atual === 'versoes' && novas > 0 && (
             <span className="versoes__novas nota">
-              {novas} {novas === 1 ? 'nova' : 'novas'} desde a {p.installed!.tag}
+              {t.newSince(novas, p.installed!.tag)}
             </span>
           )}
         </div>
         {atual === 'versoes' && (
           <label className="caixa">
             <input type="checkbox" checked={showPrerelease} onChange={(e) => void act('provider:setPrerelease', e.target.checked)} />
-            Mostrar pre-releases
+            {t.showPrereleases}
           </label>
         )}
       </div>
@@ -397,6 +487,7 @@ function LinhaDoTempo({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: 
   const [chosen, setChosen] = useChosen(p, showPrerelease)
   const notes = useNotes(p)
   const busy = p.task !== null
+  const t = useT().providers
 
   return (
     <>
@@ -404,16 +495,16 @@ function LinhaDoTempo({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: 
         <p className="versoes__vazio">
           {p.fetching ? (
             <>
-              <LoaderCircle size={14} strokeWidth={2} className="girando" aria-hidden="true" /> Buscando versões no GitHub…
+              <LoaderCircle size={14} strokeWidth={2} className="girando" aria-hidden="true" /> {t.fetchingVersions(p.site)}
             </>
           ) : p.releasesError ? (
-            'Versões indisponíveis agora.'
+            t.versionsUnavailable
           ) : (
-            'Nenhuma release publicada ainda.'
+            t.noReleases
           )}
         </p>
       ) : (
-        <ol className="linha-versoes" role="radiogroup" aria-label={`Versão de ${p.name}`}>
+        <ol className="linha-versoes" role="radiogroup" aria-label={t.versionOf(p.name)}>
           {versions.map((v) => (
             <li
               key={v.tag}
@@ -451,8 +542,8 @@ function LinhaDoTempo({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: 
 
 // ---------------------------------------------------------------- saves
 
-function resumo(s: { files: number; size: number }): string {
-  return `${s.files} ${s.files === 1 ? 'arquivo' : 'arquivos'} · ${formatBytes(s.size)}`
+function resumo(s: { files: number; size: number }, t: T): string {
+  return `${t.files(s.files)} · ${formatBytes(s.size)}`
 }
 
 /** Visão dos saves (sob demanda). Recarrega ao trocar de versão instalada ou depois de uma ação. */
@@ -481,6 +572,7 @@ function useSaves(p: ProviderInfo): [SavesOverview | null, () => void] {
 function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [ov, refresh] = useSaves(p)
+  const t = useT().providers
   const [aviso, setAviso] = useState<string | null>(null)
   const pode = p.installed !== null && p.task === null
 
@@ -488,50 +580,50 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
     setAviso(null)
     const r = await act('saves:restore', p.id, from)
     // undefined = falhou (o erro aparece na ficha); null = trouxe, e não havia saves aqui para guardar
-    if (r !== undefined) setAviso(`Saves de ${nome} trazidos para ${p.name}.${r ? ' Os que estavam aqui viraram uma cópia.' : ''}`)
+    if (r !== undefined) setAviso(t.savesImported(nome, p.name, Boolean(r)))
     refresh()
   }
   const daPasta = async (): Promise<void> => {
     setAviso(null)
     const r = await act('saves:importFolder', p.id)
-    if (r) setAviso(`Saves de ${r.from} trazidos para ${p.name}.${r.saved ? ' Os que estavam aqui viraram uma cópia.' : ''}`)
+    if (r) setAviso(t.savesImported(r.from, p.name, Boolean(r.saved)))
     refresh()
   }
   const guardar = async (): Promise<void> => {
     setAviso(null)
     const c = await act('saves:backup', p.id)
-    if (c) setAviso(`Cópia guardada: ${p.name} ${c.tag ?? ''}.`.replace(' .', '.'))
+    if (c) setAviso(t.backupSaved(p.name, c.tag))
     refresh()
   }
 
-  if (!ov) return <p className="versoes__vazio nota">Lendo os saves…</p>
+  if (!ov) return <p className="versoes__vazio nota">{t.readingSaves}</p>
   const vazio = ov.others.length === 0 && ov.copies.length === 0
   return (
     <div className="saves">
       <div className="saves__atual">
         <div className="saves__texto">
           <p className="saves__titulo">
-            {!p.installed ? `Instale ${p.name} para usar saves.` : ov.current ? `Saves de ${p.name} ${p.installed.tag}` : 'Nenhum save ainda'}
+            {!p.installed ? t.installToUseSaves(p.name) : ov.current ? t.savesOf(p.name, p.installed.tag) : t.noSavesYet}
           </p>
           <p className="nota saves__meta" title={ov.path ?? undefined}>
             {p.installed && ov.current
-              ? `${resumo(ov.current)}${ov.current.modifiedAt ? ` · alterados ${formatAgo(ov.current.modifiedAt)}` : ''}`
+              ? `${resumo(ov.current, t)}${ov.current.modifiedAt ? ` · ${t.modifiedAgo(formatAgo(ov.current.modifiedAt))}` : ''}`
               : p.installed
-                ? 'Pasta vazia: jogue uma vez ou traga saves de outro port.'
-                : 'Dá para trazer saves de outro port depois de instalar.'}
+                ? t.emptyFolder
+                : t.importAfterInstall}
             {ov.path && <span className="saves__caminho"> · {ov.path.replaceAll('/', '\\')}</span>}
           </p>
         </div>
         <div className="saves__acoes">
           {p.installed && (
             <button className="botao-texto" onClick={() => void act('saves:open', p.id).then(refresh)}>
-              <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Abrir pasta
+              <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.openFolder}
             </button>
           )}
           {/* só há o que guardar quando há save */}
           {ov.current && pode && (
             <button className="botao-texto" onClick={() => void guardar()}>
-              <Archive size={16} strokeWidth={2} aria-hidden="true" /> Guardar cópia
+              <Archive size={16} strokeWidth={2} aria-hidden="true" /> {t.backUp}
             </button>
           )}
         </div>
@@ -542,39 +634,38 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
       </p>
 
       <div className="saves__topo">
-        <h3 className="rotulo">Trazer saves para {p.name}</h3>
+        <h3 className="rotulo">{t.importInto(p.name)}</h3>
         <div className="saves__acoes">
           {/* port instalado fora do launcher: escolhe a pasta dele e o launcher acha data952987A\saves */}
-          <button className="botao-texto" disabled={!pode} onClick={() => void daPasta()} title="Escolha a pasta de um port instalado fora do launcher (ou a própria pasta de saves)">
-            <FolderInput size={16} strokeWidth={2} aria-hidden="true" /> De outra pasta
+          <button className="botao-texto" disabled={!pode} onClick={() => void daPasta()} title={t.fromFolderHint}>
+            <FolderInput size={16} strokeWidth={2} aria-hidden="true" /> {t.fromFolder}
           </button>
           <button className="botao-texto" onClick={() => void act('saves:openCopies')}>
-            <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Cópias
+            <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.copies}
           </button>
         </div>
       </div>
       {vazio ? (
         <p className="versoes__vazio nota">
-          Nenhum outro port com saves e nenhuma cópia guardada. Para trazer de um port instalado fora do launcher, use “De outra
-          pasta”. O launcher guarda uma cópia sozinho antes de atualizar, voltar versão, remover ou trazer saves.
+          {t.noSources}
         </p>
       ) : (
-        <ul className="origens" aria-label={`Saves para trazer para ${p.name}`}>
+        <ul className="origens" aria-label={t.sourcesFor(p.name)}>
           {ov.others.map((o) => (
             <li key={`port-${o.portId}`} className="origem">
               <span className="origem__texto">
                 <span className="origem__nome">
-                  {o.portName} <span className="origem__tag">{o.tag}</span> <span className="selo" data-tom="ok">atuais</span>
+                  {o.portName} <span className="origem__tag">{o.tag}</span> <span className="selo" data-tom="ok">{t.current}</span>
                 </span>
                 <span className="nota origem__meta">
-                  {o.modifiedAt ? `alterados ${formatAgo(o.modifiedAt)} · ` : ''}
-                  {resumo(o)}
+                  {o.modifiedAt ? `${t.modifiedAgo(formatAgo(o.modifiedAt))} · ` : ''}
+                  {resumo(o, t)}
                 </span>
               </span>
               <ConfirmButton
-                label="Trazer"
-                armedLabel="Confirmar"
-                title={`Troca os saves de ${p.name} pelos de ${o.portName}`}
+                label={t.bring}
+                armedLabel={t.confirm}
+                title={t.replaceWithPort(p.name, o.portName)}
                 icon={<ArrowDownToLine size={16} strokeWidth={2} aria-hidden="true" />}
                 disabled={!pode}
                 onConfirm={() => void trazer({ port: o.portId }, `${o.portName} ${o.tag ?? ''}`.trim())}
@@ -590,21 +681,21 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
                   {c.portName} {c.tag && <span className="origem__tag">{c.tag}</span>}
                 </span>
                 <span className="nota origem__meta">
-                  {formatAgo(c.createdAt)} · {c.note} · {resumo(c)}
+                  {formatAgo(c.createdAt)} · {c.note} · {resumo(c, t)}
                 </span>
               </span>
               <ConfirmButton
-                label="Trazer"
-                armedLabel="Confirmar"
-                title={`Troca os saves de ${p.name} por esta cópia`}
+                label={t.bring}
+                armedLabel={t.confirm}
+                title={t.replaceWithCopy(p.name)}
                 icon={<ArrowDownToLine size={16} strokeWidth={2} aria-hidden="true" />}
                 disabled={!pode}
                 onConfirm={() => void trazer({ copy: c.key }, `${c.portName} ${c.tag ?? ''}`.trim())}
               />
               <ConfirmButton
                 label=""
-                armedLabel="Apagar"
-                title="Apagar esta cópia"
+                armedLabel={t.deleteArmed}
+                title={t.deleteCopy}
                 icon={<Trash2 size={16} strokeWidth={2} aria-hidden="true" />}
                 onConfirm={() => void act('saves:deleteCopy', c.key).then(refresh)}
               />
@@ -619,12 +710,13 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
 function MainAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: boolean }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [chosen] = useChosen(p, showPrerelease)
+  const t = useT().providers
   if (p.task)
     return (
       <button className="cta" disabled aria-busy="true">
         <LoaderCircle size={20} strokeWidth={2} className="girando" aria-hidden="true" />
         <span className="num">
-          <Tabular text={taskText(p.task)} />
+          <Tabular text={taskText(p.task, t)} />
         </span>
       </button>
     )
@@ -641,7 +733,7 @@ function MainAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: bo
   const canInstall = visibleVersions(p, showPrerelease).some((v) => v.tag === chosen && v.size !== null)
   return (
     <button className="cta" disabled={!canInstall} onClick={() => void act('provider:install', p.id, chosen || null)}>
-      <Download size={20} strokeWidth={2} aria-hidden="true" /> Instalar
+      <Download size={20} strokeWidth={2} aria-hidden="true" /> {t.install}
     </button>
   )
 }
@@ -651,10 +743,11 @@ function VersionAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease:
   const act = useLauncher((s) => s.act)
   const [chosen] = useChosen(p, showPrerelease)
   const v = visibleVersions(p, showPrerelease).find((x) => x.tag === chosen)
+  const t = useT().providers
   if (p.task?.kind === 'download')
     return (
       <button className="botao-texto botao-texto--colado" onClick={() => void act('provider:cancel', p.id)}>
-        <X size={16} strokeWidth={2} aria-hidden="true" /> Cancelar
+        <X size={16} strokeWidth={2} aria-hidden="true" /> {t.cancel}
       </button>
     )
   if (p.task || !p.installed) return null
@@ -663,7 +756,7 @@ function VersionAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease:
     return (
       <button className="botao" onClick={() => void act('provider:install', p.id, v.tag)}>
         {newer ? <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" /> : <Download size={16} strokeWidth={2} aria-hidden="true" />}
-        {newer ? `Atualizar para ${v.tag}` : `Voltar para ${v.tag}`}
+        {newer ? t.updateTo(v.tag) : t.rollbackTo(v.tag)}
       </button>
     )
   }
@@ -671,7 +764,7 @@ function VersionAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease:
   if (p.updateAvailable && p.latestTag)
     return (
       <button className="botao" onClick={() => void act('provider:install', p.id, p.latestTag)}>
-        <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" /> Atualizar para {p.latestTag}
+        <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" /> {t.updateTo(p.latestTag)}
       </button>
     )
   return null
@@ -682,9 +775,10 @@ function Ficha({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerel
   const [chosen] = useChosen(p, showPrerelease)
   const v = p.versions.find((x) => x.tag === chosen)
   const busy = p.task !== null
+  const t = useT().providers
   const status = [
-    p.installed ? `${p.installed.tag} instalada` : 'Não instalado',
-    p.fetching ? 'consultando o GitHub' : p.checkedAt ? `consultado ${formatAgo(p.checkedAt)}` : null
+    p.installed ? t.installedTag(p.installed.tag) : t.notInstalled,
+    p.fetching ? t.querying(p.site) : p.checkedAt ? t.checkedAgo(formatAgo(p.checkedAt)) : null
   ]
     .filter(Boolean)
     .join(' · ')
@@ -699,15 +793,20 @@ function Ficha({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerel
           <p className="ficha__status nota" title={`${p.repo} · ${status}`}>
             {p.repo} · {status}
           </p>
+          {p.fallbackFrom && (
+            <p className="ficha__reserva" role="status">
+              {t.usingFallback(p.site, p.fallbackFrom)}
+            </p>
+          )}
         </div>
         <div className="ficha__ferramentas">
-          <button className="botao-texto" onClick={() => void act('provider:openPage', p.id, null)} title={`Abrir ${p.repo} no GitHub`}>
-            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> GitHub
+          <button className="botao-texto" onClick={() => void act('provider:openPage', p.id, null)} title={t.openOn(p.repo, p.site)}>
+            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pageLink(p.site)}
           </button>
           {p.installed && !busy && (
             <>
               <button className="botao-texto" onClick={() => void act('provider:openFolder', p.id)}>
-                <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Pasta
+                <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.folder}
               </button>
               <RemoveButton id={p.id} />
             </>
@@ -730,7 +829,7 @@ function Ficha({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerel
           {/* só quando diz algo novo: instalada e escolhida iguais já aparecem na linha do tempo */}
           {v && !p.task && (!p.installed || (v.tag !== p.installed.tag && !p.updateAvailable)) && (
             <span className="nota ficha__escolhida">
-              {p.installed ? 'Escolhida' : 'Vai instalar'}: {v.tag}
+              {p.installed ? t.chosen : t.willInstall}: {v.tag}
               {v.size ? ` · ${formatBytes(v.size)}` : ''}
             </span>
           )}
@@ -744,10 +843,12 @@ function Ficha({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerel
 export function ProvidersPanel({ state }: { state: LauncherState }): React.JSX.Element {
   const { list, selected, showPrerelease } = state.providers
   const current = list.find((p) => p.id === selected) ?? list[0]
+  useAutoCheck()
   // a aba vale para todos: quem está comparando saves continua em Saves ao trocar de port
   const [aba, setAba] = useState<Aba>('versoes')
+  const t = useT().providers
   return (
-    <section className="comando catalogo" aria-label="Ports">
+    <section className="comando catalogo" aria-label={t.title}>
       <Indice state={state} current={current} />
       <Ficha key={current.id} p={current} showPrerelease={showPrerelease} aba={aba} setAba={setAba} />
     </section>

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { messages, setLocale, type Messages } from '@shared/i18n'
 import type { InvokeChannel, InvokeMap, LauncherState, ProgressInfo } from '@shared/ipc'
 
 interface LauncherStore {
@@ -38,14 +39,29 @@ export const useLauncher = create<LauncherStore>((set) => ({
 /** Liga o store ao processo principal. Devolve a função de limpeza. */
 export function connectLauncher(): () => void {
   const offState = window.launcher.on('state:changed', (state) => {
+    applyLocale(state)
     useLauncher.setState({ state, progress: state.progress ?? useLauncher.getState().progress })
   })
   const offProgress = window.launcher.on('download:progress', (progress) => useLauncher.setState({ progress }))
   void window.launcher.invoke('state:get').then((r) => {
-    if (r.ok) useLauncher.setState({ state: r.data, progress: r.data.progress })
+    if (r.ok) {
+      applyLocale(r.data)
+      useLauncher.setState({ state: r.data, progress: r.data.progress })
+    }
   })
   return () => {
     offState()
     offProgress()
   }
+}
+
+/** Idioma vem do main junto com o estado: formatadores (format.ts) e o <html lang> seguem. */
+function applyLocale(state: LauncherState): void {
+  setLocale(state.locale)
+  document.documentElement.lang = state.locale
+}
+
+/** Textos no idioma da tela; o componente re-renderiza quando o idioma muda. */
+export function useT(): Messages {
+  return messages[useLauncher((s) => s.state?.locale ?? 'en')]
 }

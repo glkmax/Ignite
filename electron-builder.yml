@@ -1,6 +1,6 @@
 # Não mude o appId depois da primeira versão publicada (o NSIS usa como GUID no registro).
-appId: br.com.launcher.projetoaurora
-productName: Projeto Aurora
+appId: com.glkmax.ignite
+productName: Ignite
 copyright: Copyright © 2026
 asar: true
 compression: maximum
@@ -30,6 +30,8 @@ extraResources:
     to: game
     filter:
       - "**/*"
+      # o install.json com links reais fica só na máquina de quem configura (está no .gitignore)
+      - "!install.json"
   # editável depois de instalado (ver resources/providers/LEIA-ME.md)
   - from: resources/providers
     to: providers
@@ -46,6 +48,9 @@ electronFuses:
   grantFileProtocolExtraPrivileges: true
 
 win:
+  # nome do .exe (o productName "Ignite" é o nome que aparece no Windows)
+  executableName: IgniteLauncher
+  artifactName: IgniteLauncher-${version}-win-${arch}.${ext}
   target:
     # portable: pasta solta em zip, sem instalador; os dados ficam em data/ ao lado do exe
     - target: zip

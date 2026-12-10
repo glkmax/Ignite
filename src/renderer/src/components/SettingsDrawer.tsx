@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { ExternalLink, FolderOpen, Unlink, X } from 'lucide-react'
+import { isLocalePref, LOCALES, type Messages } from '@shared/i18n'
 import type { LauncherState } from '@shared/ipc'
-import { useLauncher } from '../store/launcher'
+import { useLauncher, useT } from '../store/launcher'
 
-const LIMITS: { kib: number; label: string }[] = [
-  { kib: 0, label: 'Sem limite' },
+const limits = (t: Messages): { kib: number; label: string }[] => [
+  { kib: 0, label: t.launcher.noLimit },
   { kib: 1024, label: '1 MB/s' },
   { kib: 5 * 1024, label: '5 MB/s' },
   { kib: 10 * 1024, label: '10 MB/s' },
@@ -19,6 +20,7 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
   const closeRef = useRef<HTMLButtonElement>(null)
   const canChangeDir = state.phase === 'idle' || state.phase === 'unconfigured'
   const anyPortInstalled = state.providers.list.some((p) => p.installed)
+  const t = useT()
 
   useEffect(() => {
     if (!open) return
@@ -34,68 +36,68 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
     <>
       {/* escrim é só atalho de mouse; teclado fecha por Esc e pelo botão X (focado ao abrir) */}
       <div className="escrim" data-aberta={open || undefined} onClick={() => setDrawer(false)} aria-hidden="true" />
-      <aside className="gaveta" data-aberta={open || undefined} aria-label="Configurações" aria-hidden={!open} inert={!open}>
+      <aside className="gaveta" data-aberta={open || undefined} aria-label={t.launcher.settings} aria-hidden={!open} inert={!open}>
         <header className="gaveta__topo">
           <h2 className="gaveta__titulo">
-            Ajustes
+            {t.launcher.settingsTitle}
           </h2>
-          <button ref={closeRef} className="botao-janela" aria-label="Fechar configurações" onClick={() => setDrawer(false)}>
+          <button ref={closeRef} className="botao-janela" aria-label={t.launcher.closeSettings} onClick={() => setDrawer(false)}>
             <X size={16} strokeWidth={1.75} />
           </button>
         </header>
 
         <section className="gaveta__grupo">
-          <span className="rotulo">Pasta de instalação</span>
+          <span className="rotulo">{t.launcher.installFolder}</span>
           <p className="caminho" title={state.installDir}>
             {state.installDir}
           </p>
           <div className="gaveta__linha">
             <button className="botao" disabled={!canChangeDir} onClick={() => void act('download:chooseDir')}>
-              Alterar pasta
+              {t.launcher.changeFolder}
             </button>
             <button className="botao-texto" onClick={() => void act('game:openFolder')}>
-              <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Abrir
+              <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.launcher.open}
             </button>
           </div>
           {state.phase === 'ready' ? (
             <>
               <button className="botao-texto botao-texto--colado" onClick={() => void act('game:forget')}>
-                <Unlink size={16} strokeWidth={2} aria-hidden="true" /> Esquecer esta instalação
+                <Unlink size={16} strokeWidth={2} aria-hidden="true" /> {t.launcher.forgetInstall}
               </button>
-              <p className="nota">Não apaga nenhum arquivo; o launcher volta para Instalar.</p>
+              <p className="nota">{t.launcher.forgetNote}</p>
             </>
           ) : (
-            !canChangeDir && <p className="nota">A pasta só muda antes de começar o download.</p>
+            !canChangeDir && <p className="nota">{t.launcher.folderLockedNote}</p>
           )}
         </section>
 
         {state.providers.list.length > 0 && (
           <section className="gaveta__grupo">
-            <span className="rotulo">Pasta dos ports</span>
+            <span className="rotulo">{t.launcher.portsFolder}</span>
             <p className="caminho" title={state.providers.portsDir}>
               {state.providers.portsDir}
             </p>
             <div className="gaveta__linha">
               <button className="botao" disabled={anyPortInstalled} onClick={() => void act('ports:chooseDir')}>
-                Alterar pasta
+                {t.launcher.changeFolder}
               </button>
               <button className="botao-texto" onClick={() => void act('ports:openDir')}>
-                <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> Abrir
+                <FolderOpen size={16} strokeWidth={2} aria-hidden="true" /> {t.launcher.open}
               </button>
             </div>
             <p className="nota">
               {anyPortInstalled
-                ? 'Para trocar, remova os providers instalados.'
+                ? t.launcher.portsFolderLocked
                 : state.providers.portsDirChosen
-                  ? 'Cada provider fica numa subpasta com o nome dele.'
-                  : 'Padrão: pasta "ports" ao lado do launcher. Pergunta antes do primeiro Instalar.'}
+                  ? t.launcher.portsFolderSubdirs
+                  : t.launcher.portsFolderDefault}
             </p>
           </section>
         )}
 
         <section className="gaveta__grupo">
           <label className="rotulo" htmlFor="limite">
-            Limite de download
+            {t.launcher.speedLimit}
           </label>
           <select
             id="limite"
@@ -103,18 +105,40 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
             value={state.speedLimitKiB}
             onChange={(e) => void act('download:setSpeedLimit', Number(e.target.value))}
           >
-            {LIMITS.some((l) => l.kib === state.speedLimitKiB) ? null : <option value={state.speedLimitKiB}>{state.speedLimitKiB} KB/s</option>}
-            {LIMITS.map((l) => (
+            {limits(t).some((l) => l.kib === state.speedLimitKiB) ? null : <option value={state.speedLimitKiB}>{state.speedLimitKiB} KB/s</option>}
+            {limits(t).map((l) => (
               <option key={l.kib} value={l.kib}>
                 {l.label}
               </option>
             ))}
           </select>
-          <p className="nota">Vale na hora, inclusive com o download em andamento.</p>
+          <p className="nota">{t.launcher.speedLimitNote}</p>
+        </section>
+
+        <section className="gaveta__grupo">
+          <label className="rotulo" htmlFor="idioma">
+            {t.common.languageLabel}
+          </label>
+          <select
+            id="idioma"
+            className="campo"
+            value={state.localePref}
+            onChange={(e) => {
+              if (isLocalePref(e.target.value)) void act('settings:setLocale', e.target.value)
+            }}
+          >
+            <option value="auto">{t.common.languageAuto(t.common.languageNames[state.systemLocale])}</option>
+            {LOCALES.map((l) => (
+              <option key={l} value={l} lang={l}>
+                {t.common.languageNames[l]}
+              </option>
+            ))}
+          </select>
+          <p className="nota">{t.common.languageNote}</p>
         </section>
 
         <section className="gaveta__grupo gaveta__grupo--rodape">
-          <span className="rotulo">Créditos</span>
+          <span className="rotulo">{t.launcher.credits}</span>
           {state.videoCredit.url ? (
             <button className="botao-texto" onClick={() => void act('shell:openCredit')}>
               {state.videoCredit.label} <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
@@ -122,7 +146,7 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
           ) : (
             <p className="nota">{state.videoCredit.label}</p>
           )}
-          <p className="nota">Download por aria2 (GPLv2), executado como processo separado.</p>
+          <p className="nota">{t.launcher.aria2Note}</p>
         </section>
       </aside>
     </>

@@ -1,11 +1,13 @@
 /**
- * Acesso ao GitHub: lista de releases (com ETag: resposta 304 não gasta o limite de 60 consultas/hora
+ * Acesso ao GitHub (ou a um Gitea/Forgejo, mesma API): lista de releases (com ETag: resposta 304 não gasta o limite de 60 consultas/hora
  * sem login) e download do arquivo da release com progresso.
  * Usa net.fetch do Electron (pilha de rede do Chromium: respeita o proxy do sistema).
  */
 import { createWriteStream } from 'node:fs'
 import { app, net } from 'electron'
+import type { RepoSource } from './config'
 import { mapGithubReleases, type ReleaseInfo } from './releases'
+import { getLocale, t } from '../../shared/i18n'
 
 /** Em dev, os testes apontam para um GitHub simulado local. */
 function apiBase(): string {
@@ -15,17 +17,42 @@ function apiBase(): string {
 
 const DOWNLOAD_HOSTS = [/^github\.com$/, /\.githubusercontent\.com$/]
 
-function assertDownloadUrl(url: string): void {
+/** Só baixa do GitHub ou do próprio servidor do repositório (o providers.json escolhe o servidor). */
+function assertDownloadUrl(url: string, source: RepoSource): void {
   const u = new URL(url)
-  if (!app.isPackaged && process.env.LAUNCHER_GITHUB_API && u.hostname === '127.0.0.1') return
-  if (u.protocol !== 'https:' || !DOWNLOAD_HOSTS.some((re) => re.test(u.hostname))) {
-    throw new Error(`Endereço de download fora do GitHub recusado: ${u.hostname}`)
+  if (!app.isPackaged && u.hostname === '127.0.0.1') return
+  const github = source.kind === 'github' && DOWNLOAD_HOSTS.some((re) => re.test(u.hostname))
+  const same = source.kind === 'gitea' && u.origin === source.origin
+  if (u.protocol !== 'https:' || !(github || same)) {
+    throw new Error(t().portsConfig.net.downloadOutsideServer(u.hostname))
+  }
+}
+
+function releasesUrl(source: RepoSource): string {
+  if (source.kind === 'github') return `${apiBase()}/repos/${source.path}/releases?per_page=50`
+  return `${source.origin}/api/v1/repos/${source.path}/releases?limit=50`
+}
+
+/** Servidor citado nas mensagens; null = GitHub (cada idioma escreve do seu jeito). */
+function siteName(source: RepoSource): string | null {
+  return source.kind === 'github' ? null : new URL(source.origin).host
+}
+
+/** O GitHub limitou as consultas: `retryAt` (ms) diz quando liberar de novo. */
+export class RateLimitError extends Error {
+  constructor(
+    message: string,
+    readonly retryAt: number
+  ) {
+    super(message)
   }
 }
 
 export type ReleasesResult = { notModified: true } | { notModified: false; etag: string | null; releases: ReleaseInfo[] }
 
-export async function fetchReleases(repo: string, etag: string | null): Promise<ReleasesResult> {
+export async function fetchReleases(source: RepoSource, etag: string | null): Promise<ReleasesResult> {
+  const repo = source.path
+  const site = siteName(source)
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
@@ -34,19 +61,30 @@ export async function fetchReleases(repo: string, etag: string | null): Promise<
   if (etag) headers['If-None-Match'] = etag
   let res: Response
   try {
-    res = await net.fetch(`${apiBase()}/repos/${repo}/releases?per_page=50`, { headers, cache: 'no-store' })
+    res = await net.fetch(releasesUrl(source), { headers, cache: 'no-store' })
   } catch {
-    throw new Error('Sem conexão com o GitHub agora.')
+    throw new Error(t().portsConfig.net.noConnection(site))
   }
   if (res.status === 304) return { notModified: true }
-  if (res.status === 404) throw new Error(`Repositório ${repo} não encontrado no GitHub (ou é privado).`)
+  if (res.status === 404) throw new Error(t().portsConfig.net.repoNotFound(repo, site))
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
     const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000
-    const when = Number.isFinite(reset) && reset > 0 ? new Date(reset).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'mais tarde'
-    throw new Error(`O GitHub limitou as consultas deste computador. Tente de novo às ${when}.`)
+    const ok = Number.isFinite(reset) && reset > 0
+    const when = ok ? new Date(reset).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' }) : null
+    throw new RateLimitError(t().portsConfig.net.rateLimited(when), ok ? reset : Date.now() + 60 * 60 * 1000)
   }
-  if (!res.ok) throw new Error(`O GitHub respondeu ${res.status} para ${repo}.`)
-  return { notModified: false, etag: res.headers.get('etag'), releases: mapGithubReleases(await res.json()) }
+  if (!res.ok) throw new Error(t().portsConfig.net.httpError(site, res.status, repo))
+  return { notModified: false, etag: res.headers.get('etag'), releases: mapGithubReleases(await res.json(), source.origin) }
+}
+
+/** Texto pequeno de uma release (o arquivo de somas SHA-256). */
+export async function fetchSmallText(url: string, source: RepoSource): Promise<string> {
+  assertDownloadUrl(url, source)
+  const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher' } })
+  if (!res.ok) throw new Error(t().portsConfig.net.checksumDownloadFailed(res.status))
+  const text = await res.text()
+  if (text.length > 64 * 1024) throw new Error(t().portsConfig.net.checksumTooLarge)
+  return text
 }
 
 export interface DownloadProgress {
@@ -57,14 +95,15 @@ export interface DownloadProgress {
 /** Baixa para `dest`, avisando o progresso; aborta pelo signal. */
 export async function downloadAsset(
   url: string,
+  source: RepoSource,
   dest: string,
   expectedSize: number,
   onProgress: (p: DownloadProgress) => void,
   signal: AbortSignal
 ): Promise<void> {
-  assertDownloadUrl(url)
+  assertDownloadUrl(url, source)
   const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher', Accept: 'application/octet-stream' }, signal })
-  if (!res.ok || !res.body) throw new Error(`Download falhou (${res.status}).`)
+  if (!res.ok || !res.body) throw new Error(t().portsConfig.net.downloadFailed(res.status))
   const total = Number(res.headers.get('content-length')) || expectedSize || 0
   const out = createWriteStream(dest)
   const closed = new Promise<void>((resolve, reject) => {
@@ -83,9 +122,9 @@ export async function downloadAsset(
     }
   } catch (err) {
     out.destroy()
-    throw signal.aborted ? new Error('Download cancelado.') : err
+    throw signal.aborted ? new Error(t().portsConfig.net.downloadCanceled) : err
   }
   out.end()
   await closed
-  if (total && done < total) throw new Error('Download incompleto; tente de novo.')
+  if (total && done < total) throw new Error(t().portsConfig.net.downloadIncomplete)
 }

@@ -796,6 +796,42 @@ p {
   padding-top: var(--e-1);
 }
 
+/* aviso de versão nova achada com a tela aberta: dourado (a cor de "mais nova"), sem virar outro card */
+.novidade {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--alvo);
+  padding-left: var(--e-2);
+  border: 1px solid rgba(255, 197, 96, 0.5);
+  border-radius: var(--r-controle);
+  background: rgba(255, 197, 96, 0.1);
+  color: var(--gv-gold);
+}
+.novidade__texto {
+  flex: 1;
+  min-width: 0;
+  color: var(--tinta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.novidade__texto strong {
+  font-weight: 500;
+  color: var(--gv-gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .novidade {
+    animation: novidade-entra var(--d-rapida) var(--curva);
+  }
+}
+@keyframes novidade-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 /* linha de port no índice */
 .provider {
   position: relative;
@@ -918,6 +954,11 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: text;
+}
+.ficha__reserva {
+  margin-top: var(--e-meio);
+  font-size: var(--t-rotulo);
+  color: var(--alerta);
 }
 .ficha__ferramentas {
   display: flex;

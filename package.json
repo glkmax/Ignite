@@ -1,6 +1,6 @@
 {
   "name": "game-launcher",
-  "productName": "Projeto Aurora",
+  "productName": "Ignite",
   "version": "0.1.0",
   "description": "Launcher do jogo: download por magnet com aria2, pausa/retomada e vídeo de fundo.",
   "private": true,
