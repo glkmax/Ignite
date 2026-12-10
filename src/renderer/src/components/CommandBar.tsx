@@ -67,7 +67,8 @@ function Steps({ steps }: { steps: StepInfo[] }): React.JSX.Element {
             {s.status === 'done' ? <Check size={16} strokeWidth={2} /> : s.status === 'running' ? <LoaderCircle size={16} strokeWidth={2} className="girando" /> : null}
           </span>
           {s.label}
-          {s.status === 'running' && s.fraction !== undefined && <span className="num passo__pct">
+          {s.status === 'running' && s.searching && <span className="passo__pct">{t.launcher.searchingFiles}</span>}
+          {s.status === 'running' && !s.searching && s.fraction !== undefined && <span className="num passo__pct">
               <Tabular text={`${formatPercent(s.fraction)}%`} />
             </span>}
         </li>
@@ -140,7 +141,7 @@ function MainAction({ state }: { state: LauncherState }): React.JSX.Element {
 }
 
 /** Cancelar apaga o que já foi baixado: pede um segundo clique em vez de abrir modal. */
-function CancelButton(): React.JSX.Element {
+function CancelButton({ destructive = true }: { destructive?: boolean }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [armed, setArmed] = useState(false)
   const t = useT()
@@ -154,7 +155,7 @@ function CancelButton(): React.JSX.Element {
       className="botao-texto"
       data-perigo={armed || undefined}
       onClick={() => {
-        if (!armed) return setArmed(true)
+        if (destructive && !armed) return setArmed(true)
         setArmed(false)
         void act('download:cancel')
       }}
@@ -168,6 +169,7 @@ function CancelButton(): React.JSX.Element {
 function SecondaryAction({ phase }: { phase: Phase }): React.JSX.Element | null {
   const act = useLauncher((s) => s.act)
   const t = useT()
+  if (phase === 'postInstall') return <CancelButton destructive={false} />
   if (phase === 'resolving' || phase === 'downloading' || phase === 'paused' || phase === 'error') return <CancelButton />
   if (phase === 'ready')
     return (

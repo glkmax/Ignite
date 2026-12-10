@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, statSync, unwatchFile, watchFile } from 'node:fs'
 import { mkdir, readdir, readFile, rm, rmdir, statfs } from 'node:fs/promises'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { app } from 'electron'
@@ -8,7 +8,7 @@ import { TEST_MAGNET, type GameConfig } from '../../shared/game.config'
 import { t } from '../../shared/i18n'
 import type { GameState, Phase, ProgressInfo, StepInfo } from '../../shared/ipc'
 import { runPipeline } from '../post-install/pipeline'
-import { loadSteps, peekPlan, peekSteps } from '../post-install/plan-file'
+import { loadSteps, peekPlan, peekSteps, planFile, planProblem } from '../post-install/plan-file'
 import { flushState, loadState, saveState, type PersistedState } from '../state'
 import { Aria2Process } from './aria2-process'
 import { STATUS_KEYS, type Aria2File, type Aria2Rpc, type Aria2Status } from './aria2-rpc'
@@ -49,6 +49,9 @@ export class DownloadManager {
   private diskChecked = false
   private userPaused = false
   private cancelling = false
+  /** pipeline pós-download em andamento: cancelável sem esperar o passo terminar */
+  private postAbort: AbortController | null = null
+  private postRun: Promise<void> | null = null
   private ticksSinceSave = 0
   /** fila de operações: evita pausar e retomar ao mesmo tempo */
   private queue: Promise<unknown> = Promise.resolve()
@@ -117,6 +120,7 @@ export class DownloadManager {
       videoCredit: { label: this.config.videoCredit.label(), url: this.config.videoCredit.url },
       executableName: basename(this.config.executable),
       adopted: this.persisted.adopted,
+      planProblem: this.phase === 'unconfigured' ? planProblem() : null,
       size: this.size
     }
   }
@@ -133,6 +137,20 @@ export class DownloadManager {
 
   // ---------- ciclo de vida ----------
 
+  /**
+   * install.json editado com o launcher aberto: com o link certo, sai de "não configurado"; com erro, a tela
+   * mostra o novo motivo. Só mexe nessas duas fases (no meio de um download, nada muda).
+   */
+  private watchPlan(): void {
+    const file = planFile()
+    unwatchFile(file)
+    watchFile(file, { interval: 1500 }, () => {
+      if (this.phase === 'unconfigured' && this.magnet) this.setPhase('idle')
+      else if (this.phase === 'idle' && !this.magnet) this.setPhase('unconfigured')
+      else if (this.phase === 'unconfigured') this.hooks.onState(this.getState())
+    })
+  }
+
   async init(): Promise<void> {
     const saved = this.persisted.download
     if (saved === 'complete') {
@@ -140,6 +158,7 @@ export class DownloadManager {
       else await this.runPostInstall()
       return
     }
+    this.watchPlan()
     if (!this.magnet) {
       this.setPhase('unconfigured')
       return
@@ -212,6 +231,10 @@ export class DownloadManager {
 
   /** Para o download e apaga o que foi baixado (apenas arquivos do torrent, dentro da pasta). */
   cancel(): Promise<void> {
+    // passos pós-download (extras) ou erro depois de baixar: não há o que apagar, só sair do estado
+    if (this.phase === 'postInstall' || (this.phase === 'error' && this.persisted.download === 'complete')) {
+      return this.cancelPostInstall()
+    }
     return this.enqueue(async () => {
       if (this.phase !== 'downloading' && this.phase !== 'paused' && this.phase !== 'resolving' && this.phase !== 'error') return
       this.cancelling = true
@@ -255,6 +278,18 @@ export class DownloadManager {
     })
   }
 
+  /** Interrompe os passos pós-download e volta ao início; os arquivos da pasta ficam como estão. */
+  private async cancelPostInstall(): Promise<void> {
+    this.postAbort?.abort()
+    await this.postRun?.catch(() => undefined)
+    this.error = null
+    this.progress = null
+    this.steps = peekSteps().map((s) => ({ id: s.id, label: s.label, status: 'pending' }))
+    this.persist({ download: 'none', adopted: false, stepsDone: [], infoHash: null, lastProgress: null })
+    this.setPhase(this.magnet ? 'idle' : 'unconfigured')
+    this.emitState()
+  }
+
   /** Recebe o caminho escolhido no seletor e grava como pasta de instalação. */
   setInstallDir(chosen: string): string {
     if (this.phase !== 'idle' && this.phase !== 'unconfigured') throw new Error(t().download.cantChangeFolder)
@@ -285,27 +320,41 @@ export class DownloadManager {
 
   /** "Já tenho o jogo": pula o download e segue para os passos pós-instalação. */
   adoptExisting(dir: string): Promise<void> {
+    return this.enqueue(() => this.skipDownload(dir, true))
+  }
+
+  /**
+   * Pasta escolhida sem o executável: pula só o download do jogo e roda os passos
+   * pós-download (baixar o exe, extras) dentro dessa mesma pasta.
+   */
+  completeFromFolder(chosen: string): Promise<void> {
     return this.enqueue(async () => {
-      if (!['idle', 'unconfigured', 'error'].includes(this.phase) || this.persisted.download === 'complete') {
-        throw new Error(t().download.stopBeforeAdopt)
-      }
-      // erro no meio de um download: solta o torrent antes de trocar de pasta
-      if (this.gid && this.aria.running) await this.rpc().call('aria2.forceRemove', this.gid).catch(() => undefined)
-      this.gid = null
-      this.stopPolling()
-      await this.aria.stop()
-      this.error = null
-      this.progress = null
-      this.persist({
-        installDir: dir,
-        download: 'complete',
-        adopted: true,
-        stepsDone: [],
-        infoHash: null,
-        lastProgress: null
-      })
-      this.finishAdopted()
+      await this.skipDownload(this.resolveInstallDir(chosen), false)
     })
+  }
+
+  private async skipDownload(dir: string, adopted: boolean): Promise<void> {
+    if (!['idle', 'unconfigured', 'error'].includes(this.phase) || this.persisted.download === 'complete') {
+      throw new Error(t().download.stopBeforeAdopt)
+    }
+    // erro no meio de um download: solta o torrent antes de trocar de pasta
+    if (this.gid && this.aria.running) await this.rpc().call('aria2.forceRemove', this.gid).catch(() => undefined)
+    this.gid = null
+    this.stopPolling()
+    await this.aria.stop()
+    this.error = null
+    this.progress = null
+    this.persist({
+      installDir: dir,
+      download: 'complete',
+      adopted,
+      stepsDone: [],
+      infoHash: null,
+      lastProgress: null
+    })
+    if (adopted) this.finishAdopted()
+    // sem await: a fila de operações fica livre e o jogador pode cancelar o passo em andamento
+    else void this.runPostInstall()
   }
 
   /** Jogo que o jogador já tinha: os passos pós-download (baixar, extrair) não se aplicam, vai direto para pronto. */
@@ -560,12 +609,22 @@ export class DownloadManager {
     await this.runPostInstall()
   }
 
-  private async runPostInstall(): Promise<void> {
+  private runPostInstall(): Promise<void> {
+    const abort = new AbortController()
+    this.postAbort = abort
+    const run = this.runPipelineSteps(abort.signal).finally(() => {
+      if (this.postAbort === abort) this.postAbort = null
+    })
+    this.postRun = run
+    return run
+  }
+
+  private async runPipelineSteps(signal: AbortSignal): Promise<void> {
     this.setPhase('postInstall')
     try {
       await runPipeline(
         loadSteps(),
-        { installDir: this.installDir, gameName: this.config.name },
+        { installDir: this.installDir, gameName: this.config.name, signal },
         new Set(this.persisted.stepsDone),
         (steps) => {
           this.steps = steps
@@ -576,6 +635,7 @@ export class DownloadManager {
       this.error = null
       this.setPhase('ready')
     } catch (err) {
+      if (signal.aborted) return // cancelado pelo jogador: cancelPostInstall cuida do estado
       // erro do pipeline: o texto já vem pronto (idioma do momento em que foi lançado)
       const msg = (err as Error).message
       this.error = () => msg

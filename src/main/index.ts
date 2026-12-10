@@ -264,9 +264,13 @@ async function boot(): Promise<void> {
     })
     if (r.canceled || !r.filePaths[0]) return null
     const dir = await manager.findGameFolder(r.filePaths[0])
-    if (!dir) throw new Error(t().portsConfig.main.locateNotFound(exe))
-    await manager.adoptExisting(dir)
-    return dir
+    if (dir) {
+      await manager.adoptExisting(dir)
+      return dir
+    }
+    // sem o executável: baixa só o que falta (passos pós-download) nessa pasta, sem baixar o jogo
+    await manager.completeFromFolder(r.filePaths[0])
+    return r.filePaths[0]
   })
   handle('game:forget', () => manager.forget())
   handle('game:openFolder', async () => {

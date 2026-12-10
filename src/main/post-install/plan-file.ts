@@ -1,6 +1,7 @@
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { t } from '../../shared/i18n'
 import { parsePlan, type InstallPlan } from './plan'
 import { buildSteps } from './steps'
 import type { PostInstallStep } from './pipeline'
@@ -37,6 +38,23 @@ export function peekPlan(): InstallPlan {
     return cache.plan
   } catch {
     return { magnet: '', magnetLabel: '', steps: [] }
+  }
+}
+
+/**
+ * Por que o install.json não dá um magnet, para a tela dizer (em vez de só "não configurado"):
+ * o arquivo não está onde o launcher procura, não abre (JSON ou formato inválido) ou o 1º passo
+ * não tem magnet. null = tem magnet.
+ */
+export function planProblem(): string | null {
+  const file = planFile()
+  if (!existsSync(file)) return t().download.planMissing(file)
+  try {
+    const plan = loadPlan()
+    return plan.magnet ? null : t().download.planNoMagnet(file)
+  } catch (err) {
+    // o erro do parsePlan já começa com "install.json: " e o caminho vem antes
+    return t().download.planUnreadable(file, (err as Error).message.replace(/^install\.json:\s*/, ''))
   }
 }
 

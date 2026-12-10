@@ -20,6 +20,7 @@ export const en = {
   game: 'Game',
   connections: 'Connections',
   checkingFiles: 'Checking game files.',
+  searchingFiles: 'Searching for files…',
   unconfiguredTitle: "The game link hasn't been set up yet",
   unavailable: 'Unavailable',
   install: 'Install',
@@ -54,7 +55,8 @@ export const en = {
   noLimit: 'No limit',
   speedLimitNote: 'Applies right away, even mid-download.',
   credits: 'Credits',
-  aria2Note: 'Downloads handled by aria2 (GPLv2), run as a separate process.'
+  aria2Note: 'Downloads handled by aria2 (GPLv2), run as a separate process.',
+  supportLink: 'Buy me a coffee'
 }
 
 export const ptBR: typeof en = {
@@ -77,6 +79,7 @@ export const ptBR: typeof en = {
   game: 'Jogo',
   connections: 'Conexões',
   checkingFiles: 'Conferindo os arquivos do jogo.',
+  searchingFiles: 'Buscando arquivos…',
   unconfiguredTitle: 'O link do jogo ainda não foi configurado',
   unavailable: 'Indisponível',
   install: 'Instalar',
@@ -109,5 +112,6 @@ export const ptBR: typeof en = {
   noLimit: 'Sem limite',
   speedLimitNote: 'Vale na hora, inclusive com o download em andamento.',
   credits: 'Créditos',
-  aria2Note: 'Download por aria2 (GPLv2), executado como processo separado.'
+  aria2Note: 'Download por aria2 (GPLv2), executado como processo separado.',
+  supportLink: 'Me pague um café'
 }

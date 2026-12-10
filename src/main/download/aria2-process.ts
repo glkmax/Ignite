@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import { t } from '../../shared/i18n'
 import { Aria2Rpc } from './aria2-rpc'
+import { resolveTrackers } from './trackers'
 
 /** Caminho do aria2c.exe: em dev vem de resources/bin; empacotado, de resources/bin do instalador. */
 export function aria2Binary(): string {
@@ -31,6 +32,8 @@ export interface Aria2Options {
   logFile: string
   /** tabela DHT salva entre execuções: na segunda vez os pares aparecem bem mais rápido */
   dhtFile: string
+  /** trackers extras para os magnets; se omitido, usa a lista pública resolvida automaticamente */
+  trackers?: string[]
 }
 
 /**
@@ -50,6 +53,7 @@ export class Aria2Process {
     const bin = aria2Binary()
     if (!existsSync(bin)) throw new Error(t().download.aria2NotFound(bin))
 
+    const trackers = opts.trackers ?? (await resolveTrackers())
     const port = await freePort()
     const secret = randomBytes(24).toString('hex')
     const args = [
@@ -72,6 +76,8 @@ export class Aria2Process {
       '--enable-peer-exchange=true',
       '--bt-enable-lpd=true',
       '--bt-max-peers=128',
+      // magnet sem tracker depende só do DHT (minutos); trackers públicos acham pares em segundos
+      ...(trackers.length > 0 ? [`--bt-tracker=${trackers.join(',')}`] : []),
       '--max-concurrent-downloads=1',
       // pré-alocação rápida no NTFS (build MinGW) e cache de escrita
       '--file-allocation=falloc',

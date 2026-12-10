@@ -6,6 +6,7 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import { t } from '../../shared/i18n'
 
 export type StepSpec =
+  | { id: string; label: string; type: 'magnet'; magnet: string; to: string }
   | { id: string; label: string; type: 'download'; urls: string[]; to: string }
   | { id: string; label: string; type: 'extract'; archive: string; to: string; flatten: boolean }
   | { id: string; label: string; type: 'move'; from: string; to: string }
@@ -61,9 +62,12 @@ export function parsePlan(raw: string): InstallPlan {
     seen.add(id)
     const label = text(s.label ?? id, `${where}.label`)
     if (s.type === 'magnet') {
-      if (i !== 0) fail(`${where}.type`, t().download.planMagnetFirst)
       const m = typeof s.magnet === 'string' ? s.magnet.trim() : ''
       if (m && !m.toLowerCase().startsWith('magnet:?')) fail(`${where}.magnet`, t().download.planMagnetPrefix)
+      if (i !== 0) {
+        // magnet secundário (extras): baixa para "to" durante os passos pós-download
+        return [{ id, label, type: 'magnet', magnet: text(m, `${where}.magnet`), to: text(s.to ?? '{game}', `${where}.to`) }]
+      }
       magnet = m
       magnetLabel = label
       return []

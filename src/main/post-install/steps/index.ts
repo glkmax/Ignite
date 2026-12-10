@@ -4,6 +4,7 @@ import type { PostInstallStep } from '../pipeline'
 import { parsePlan, resolveInGame, type InstallPlan, type StepSpec } from '../plan'
 import { downloadAll } from './download'
 import { extractArchive } from './extract'
+import { downloadMagnet } from './magnet'
 
 /** Transforma um passo do install.json em algo que o pipeline executa. */
 export function buildStep(spec: StepSpec, binDir: string): PostInstallStep {
@@ -13,8 +14,10 @@ export function buildStep(spec: StepSpec, binDir: string): PostInstallStep {
     async run(ctx, report) {
       const at = (p: string): string => resolveInGame(ctx.installDir, p)
       switch (spec.type) {
+        case 'magnet':
+          return downloadMagnet(spec.magnet, at(spec.to), report, ctx.signal)
         case 'download':
-          return downloadAll(spec.urls, at(spec.to), report)
+          return downloadAll(spec.urls, at(spec.to), report, ctx.signal)
         case 'extract':
           return extractArchive(binDir, at(spec.archive), at(spec.to), spec.flatten, report)
         case 'move': {

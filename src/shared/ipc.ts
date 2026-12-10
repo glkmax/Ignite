@@ -36,6 +36,8 @@ export interface StepInfo {
   status: 'pending' | 'running' | 'done' | 'error'
   /** 0..1 quando o passo reporta progresso próprio */
   fraction?: number
+  /** o passo ainda procura quem compartilhe (sem dados chegando): a UI mostra "procurando" no lugar da % */
+  searching?: boolean
 }
 
 /** Uma versão (release do GitHub) de um provider. */
@@ -226,6 +228,8 @@ export interface LauncherState {
   executableName: string
   /** jogo veio de uma pasta existente (sem download) */
   adopted: boolean
+  /** sem link do jogo: o que há de errado com o install.json (onde procurou, erro de leitura); senão null */
+  planProblem: string | null
   /** tamanho do download: exato (torrent ou xl do magnet) ou estimado (game.config) */
   size: { bytes: number; exact: boolean } | null
   providers: ProvidersState

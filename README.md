@@ -12,7 +12,8 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 
 [**Download the latest release**](https://github.com/glkmax/Ignite/releases/latest) ·
 [Add a provider](CONTRIBUTING.md) ·
-[Provider reference](docs/PROVIDERS.md)
+[Provider reference](docs/PROVIDERS.md) ·
+[Buy me a coffee](https://buymeacoffee.com/ignite.vi)
 
 ## Features
 
@@ -127,6 +128,10 @@ src/renderer    React UI
 src/shared      types and texts (i18n) shared by both sides
 resources       aria2, providers.json and the game install plan
 ```
+
+## Support
+
+Ignite is free. If it's useful to you, you can [buy me a coffee](https://buymeacoffee.com/ignite.vi).
 
 ## Disclaimer
 

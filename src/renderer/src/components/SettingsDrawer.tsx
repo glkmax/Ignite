@@ -150,6 +150,9 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
             <p className="nota">{state.videoCredit.label}</p>
           )}
           <p className="nota">{t.launcher.aria2Note}</p>
+          <button className="botao-texto" onClick={() => void act('shell:openLink', 'https://buymeacoffee.com/ignite.vi')}>
+            {t.launcher.supportLink} <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
+          </button>
         </section>
       </aside>
     </>

@@ -11,16 +11,25 @@ async function launch(env: Record<string, string> = {}): Promise<{ app: Electron
   const userData = mkdtempSync(join(tmpdir(), 'launcher-e2e-'))
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${userData}`],
-    // sem providers e sem rede por padrão: estes testes cobrem a tela do jogo (providers.spec cobre o resto)
-    env: { ...process.env, LAUNCHER_PROVIDERS_FILE: join(userData, 'sem-providers.json'), LAUNCHER_GITHUB_API: 'http://127.0.0.1:9', ...env } as Record<string, string>
+    // sem providers e sem rede por padrão: estes testes cobrem a tela do jogo (providers.spec cobre o resto).
+    // install.json: um da pasta temporária (não existe, a menos que o teste o escreva), nunca o do repositório
+    env: {
+      ...process.env,
+      LAUNCHER_PROVIDERS_FILE: join(userData, 'sem-providers.json'),
+      LAUNCHER_INSTALL_FILE: join(userData, 'install.json'),
+      LAUNCHER_GITHUB_API: 'http://127.0.0.1:9',
+      ...env
+    } as Record<string, string>
   })
   const page = await app.firstWindow()
   await page.waitForSelector('.comando')
   return { app, page }
 }
 
-test('sem magnet configurado mostra o estado "não configurado" sem erros', async () => {
-  const { app, page } = await launch()
+test('sem magnet configurado mostra o estado "não configurado" e o motivo; corrigir o install.json destrava', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'launcher-plano-'))
+  const file = join(dir, 'install.json')
+  const { app, page } = await launch({ LAUNCHER_INSTALL_FILE: file })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -28,7 +37,29 @@ test('sem magnet configurado mostra o estado "não configurado" sem erros', asyn
   await expect(page.locator('.cta')).toHaveText(/Indisponível/)
   await expect(page.locator('.cta')).toBeDisabled()
   await expect(page.locator('.titulo-jogo')).toContainText('Ignite')
+  const motivo = page.locator('.aviso')
+  // o arquivo não existe: diz onde procurou
+  await expect(motivo).toHaveText(`Não há install.json em ${file}.`)
   await page.screenshot({ path: 'test-results/unconfigured.png' })
+
+  // JSON quebrado (vírgula sobrando): diz que não aceitou e por quê, sem reabrir
+  writeFileSync(file, '{ "steps": [ { "id": "jogo", "type": "magnet", "magnet": "magnet:?xt=urn:btih:0000000000000000000000000000000000000000", }, ] }')
+  await expect(motivo).toContainText(`${file} não foi aceito: arquivo: JSON inválido`, { timeout: 10_000 })
+  await page.screenshot({ path: 'test-results/unconfigured-json.png' })
+
+  // sem magnet no 1º passo
+  writeFileSync(file, JSON.stringify({ steps: [{ id: 'extra', type: 'download', urls: ['https://example.com/extra.zip'] }] }))
+  await expect(motivo).toContainText('não tem o link do jogo', { timeout: 10_000 })
+
+  // tipo de passo desconhecido: aponta o passo
+  writeFileSync(file, JSON.stringify({ steps: [{ id: 'jogo', type: 'magnet', magnet: 'magnet:?xt=urn:btih:0000000000000000000000000000000000000000' }, { id: 'x', type: 'copiar' }] }))
+  await expect(motivo).toContainText('steps[1].type', { timeout: 10_000 })
+
+  // magnet de teste válido: sai de "não configurado" sozinho e o aviso some
+  writeFileSync(file, JSON.stringify({ steps: [{ id: 'jogo', type: 'magnet', magnet: 'magnet:?xt=urn:btih:0000000000000000000000000000000000000000&dn=teste' }] }))
+  await expect.poll(() => page.locator('.palco').getAttribute('data-fase'), { timeout: 10_000 }).toBe('idle')
+  await expect(page.locator('.cta')).toBeEnabled()
+  await expect(motivo).toHaveCount(0)
   expect(errors).toEqual([])
   await app.close()
 })

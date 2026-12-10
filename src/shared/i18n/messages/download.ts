@@ -41,10 +41,14 @@ export const en = {
     '17': 'Disk read/write error.'
   } as Record<string, string>,
   metadataNoDownload: 'Torrent metadata arrived, but the download never started.',
+  extraNoPeers: 'Nobody is sharing the extra files right now (2 minutes with no data). Try again later.',
   unknownError: 'Unknown download error.',
 
   // post-install: install.json
   planFile: 'file',
+  planMissing: (file: string) => `No install.json at ${file}.`,
+  planUnreadable: (file: string, msg: string) => `${file} wasn't accepted: ${msg}`,
+  planNoMagnet: (file: string) => `${file} has no game link: its first step has to be "type": "magnet", with the link in "magnet".`,
   planRequiredText: 'required (text)',
   planNeedsList: 'must be a list with at least 1 item',
   planInvalidJson: (msg: string) => `invalid JSON (${msg})`,
@@ -53,7 +57,6 @@ export const en = {
   defaultMagnetLabel: 'Downloading the game',
   planIdChars: 'use letters, numbers, - and _',
   planIdRepeated: (id: string) => `"${id}" is repeated`,
-  planMagnetFirst: 'the magnet must be the first item in the list',
   planMagnetPrefix: 'must start with "magnet:?"',
   planHttpOnly: (url: string) => `only http(s) for now: ${url}`,
   planUnknownType: (type: string) => `"${type}" unknown (use magnet, download, extract, move or delete)`,
@@ -110,9 +113,13 @@ export const ptBR: typeof en = {
     '17': 'Erro de leitura/escrita no disco.'
   },
   metadataNoDownload: 'Os metadados do torrent chegaram, mas o download não começou.',
+  extraNoPeers: 'Ninguém está compartilhando os arquivos extras agora (2 minutos sem dados). Tente de novo mais tarde.',
   unknownError: 'Erro desconhecido no download.',
 
   planFile: 'arquivo',
+  planMissing: (file: string) => `Não há install.json em ${file}.`,
+  planUnreadable: (file: string, msg: string) => `${file} não foi aceito: ${msg}`,
+  planNoMagnet: (file: string) => `${file} não tem o link do jogo: o 1º passo precisa ser "type": "magnet", com o link em "magnet".`,
   planRequiredText: 'obrigatório (texto)',
   planNeedsList: 'precisa ser uma lista com pelo menos 1 item',
   planInvalidJson: (msg: string) => `JSON inválido (${msg})`,
@@ -121,7 +128,6 @@ export const ptBR: typeof en = {
   defaultMagnetLabel: 'Baixando o jogo',
   planIdChars: 'use letras, números, - e _',
   planIdRepeated: (id: string) => `"${id}" repetido`,
-  planMagnetFirst: 'o magnet precisa ser o primeiro item da lista',
   planMagnetPrefix: 'precisa começar com "magnet:?"',
   planHttpOnly: (url: string) => `só http(s) por enquanto: ${url}`,
   planUnknownType: (type: string) => `"${type}" desconhecido (use magnet, download, extract, move ou delete)`,

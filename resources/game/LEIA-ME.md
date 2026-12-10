@@ -19,7 +19,7 @@ inclusive o `move` que põe o `game_scarlett_master.exe` na raiz da pasta do jog
 }
 ```
 
-É uma lista de passos, rodada em ordem. O passo `magnet` precisa ser o **primeiro** (baixa com aria2 na pasta
+É uma lista de passos, rodada em ordem. O 1º passo `magnet` é o jogo; outros `magnet` baixam extras (baixa com aria2 na pasta
 escolhida pelo jogador). Os demais rodam depois dele. Passo concluído é gravado: se falhar,
 "tentar de novo" continua do que faltou.
 
@@ -29,7 +29,7 @@ escolhida pelo jogador). Os demais rodam depois dele. Passo concluído é gravad
 
 | type | campos | o que faz |
 |---|---|---|
-| `magnet` | `magnet` | só como 1º item; baixa o torrent. Vazio = "link não configurado" |
+| `magnet` | `magnet`, `to` | 1º item = o jogo (vazio = "link não configurado"); nos demais baixa o torrent para `to` (padrão `{game}`) |
 | `download` | `urls` (lista) ou `url`, `to` (pasta, padrão `{game}`) | baixa por http(s); arquivo já baixado é pulado |
 | `extract` | `archive`, `to` (padrão `{game}`), `flatten` (padrão true) | extrai com 7-Zip (.rar em partes: aponte para a parte 1). `flatten`: se houver uma pasta única na raiz, usa o conteúdo dela |
 | `move` | `from`, `to` | move/renomeia |
@@ -40,6 +40,5 @@ Cada passo tem `id` (único, não mude depois de publicado) e `label` (texto na 
 ## Trocar a origem no futuro
 - Por enquanto o 1º passo precisa ser o magnet: sem ele, o launcher mostra "link não configurado" e não instala.
 - Download dos .rar virar magnet: troque o `magnet` do 1º item e apague os passos `download`/`extract`.
-- (Ainda não existe `magnet` fora do 1º item — peça quando precisar.)
 
 Atenção: links do Discord CDN expiram (parâmetros `ex`/`hm`). Link vencido dá HTTP 403/404 e o launcher avisa.

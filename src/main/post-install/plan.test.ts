@@ -21,13 +21,21 @@ describe('parsePlan', () => {
     expect(p.steps[0]).toMatchObject({ type: 'download', urls: ['https://x/y.rar'], to: '{game}' })
     expect(p.steps[1]).toMatchObject({ flatten: true, to: '{game}' })
   })
-  it('rejeita tipo desconhecido, id repetido, magnet ruim ou fora do 1º lugar', () => {
+  it('rejeita tipo desconhecido, id repetido, magnet ruim ou secundário vazio', () => {
     expect(() => parsePlan('{"steps":[{"id":"a","type":"x"}]}')).toThrow(/desconhecido/)
     const s = { id: 'a', type: 'delete', path: 'p' }
     expect(() => parsePlan(JSON.stringify({ steps: [s, s] }))).toThrow(/repetido/)
     expect(() => parsePlan('{"steps":[{"id":"m","type":"magnet","magnet":"http://x"}]}')).toThrow(/magnet/)
-    expect(() => parsePlan(JSON.stringify({ steps: [s, { id: 'm', type: 'magnet', magnet: '' }] }))).toThrow(/primeiro/)
+    expect(() => parsePlan(JSON.stringify({ steps: [s, { id: 'm', type: 'magnet', magnet: '' }] }))).toThrow(/m/)
     expect(() => parsePlan('{')).toThrow(/inválido/)
+  })
+  it('aceita magnet secundário com destino', () => {
+    const p = parsePlan(JSON.stringify({ steps: [
+      { id: 'g', type: 'magnet', magnet: 'magnet:?xt=urn:btih:a' },
+      { id: 'x', type: 'magnet', magnet: 'magnet:?xt=urn:btih:b', to: '{game}/tmp' }
+    ] }))
+    expect(p.magnet).toContain('btih:a')
+    expect(p.steps).toEqual([expect.objectContaining({ id: 'x', type: 'magnet', to: '{game}/tmp' })])
   })
   it('aceita magnet vazio e sem passos', () => {
     expect(parsePlan('{"steps":[{"id":"m","type":"magnet","magnet":""}]}')).toMatchObject({ magnet: '', steps: [] })

@@ -17,17 +17,18 @@ export function fileNameFromUrl(url: string): string {
  * Baixa as URLs em sequência para `dir`. Arquivo já completo é pulado (retomar depois de erro);
  * o que está pela metade recomeça. report(0..1) soma os bytes de todos os arquivos.
  */
-export async function downloadAll(urls: string[], dir: string, report: (f: number) => void): Promise<void> {
+export async function downloadAll(urls: string[], dir: string, report: (f: number) => void, signal?: AbortSignal): Promise<void> {
   await mkdir(dir, { recursive: true })
   const n = urls.length
   for (let i = 0; i < n; i++) {
+    signal?.throwIfAborted()
     const target = join(dir, fileNameFromUrl(urls[i]))
     const slice = (f: number): void => report((i + f) / n)
     if (await stat(target).then((s) => s.size > 0, () => false)) {
       slice(1)
       continue
     }
-    const res = await fetch(urls[i], { redirect: 'follow' })
+    const res = await fetch(urls[i], { redirect: 'follow', signal })
     if (!res.ok || !res.body) {
       const hint = res.status === 403 || res.status === 404 ? t().download.linkExpiredHint : ''
       throw new Error(t().download.downloadFailed(basename(target), res.status, hint))
@@ -41,7 +42,7 @@ export async function downloadAll(urls: string[], dir: string, report: (f: numbe
       if (total) slice(got / total)
     })
     try {
-      await pipeline(body, createWriteStream(part))
+      await pipeline(body, createWriteStream(part), { signal })
       if (total && got !== total) throw new Error(t().download.incomplete(basename(target), got, total))
       await rename(part, target)
     } catch (err) {
