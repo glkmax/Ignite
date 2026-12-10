@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/header.webp" alt="Ignite" width="360">
+</p>
+
 # Ignite
 
 A portable Windows launcher that installs the game, manages its PC ports and keeps itself up to date.
