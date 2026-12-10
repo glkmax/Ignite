@@ -3,6 +3,9 @@
  * data\update\, extrai e, ao reiniciar, um script do PowerShell troca os arquivos depois que o
  * launcher fecha (o exe em uso não pode ser sobrescrito) e abre a versão nova.
  *
+ * Ao abrir, confere na hora e, se houver versão nova, baixa e reinicia sozinho (se nada estiver em
+ * andamento; senão fica o botão "Reiniciar e atualizar"). As consultas seguintes só avisam.
+ *
  * Só roda no build empacotado. Em dev, os testes ligam com LAUNCHER_SELF_UPDATE=1 e fixam a versão
  * (LAUNCHER_SELF_VERSION) e a pasta a atualizar (LAUNCHER_SELF_DIR).
  */
@@ -25,8 +28,6 @@ import { applyPowerShellArgs, compareVersions, parseApplyResult, pickUpdate, UPD
 
 const SOURCE: RepoSource = { kind: 'github', origin: 'https://github.com', path: UPDATE_REPO, web: `https://github.com/${UPDATE_REPO}` }
 
-/** primeira consulta depois de abrir (deixa a tela e os ports carregarem antes) */
-const FIRST_CHECK_MS = 8_000
 /** depois, a cada 6 h com o launcher aberto (sem login, o GitHub dá 60 consultas por hora) */
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 
@@ -57,8 +58,17 @@ export class SelfUpdater {
   private timer: NodeJS.Timeout | null = null
   private running: Promise<void> | null = null
   private applying = false
+  /** primeira consulta depois de abrir: a versão nova encontrada nela é aplicada na hora */
+  private startup = true
 
-  constructor(private readonly onChange: () => void) {}
+  /**
+   * `restartNow`: reinicia já para aplicar a versão baixada; devolve false se agora não dá (download
+   * ou instalação em andamento, jogo aberto) e aí fica o botão.
+   */
+  constructor(
+    private readonly onChange: () => void,
+    private readonly restartNow: () => boolean
+  ) {}
 
   private get dir(): string {
     return join(app.getPath('userData'), 'update')
@@ -77,7 +87,8 @@ export class SelfUpdater {
       fraction: this.fraction,
       error: this.error,
       checkedAt: this.checkedAt,
-      updatedFrom: this.updatedFrom
+      updatedFrom: this.updatedFrom,
+      auto: this.enabled && this.startup
     }
   }
 
@@ -105,7 +116,7 @@ export class SelfUpdater {
       this.pageUrl = ready.url
       this.status = 'ready'
     } else if (ready) this.forgetPackage()
-    this.timer = setTimeout(() => void this.check(), FIRST_CHECK_MS)
+    void this.check()
   }
 
   dispose(): void {
@@ -123,6 +134,11 @@ export class SelfUpdater {
     if (!this.enabled) return Promise.resolve()
     this.running ??= this.run().finally(() => {
       this.running = null
+      const startup = this.startup
+      this.startup = false
+      // aberto agora e a versão nova já está aqui: reinicia sem esperar o clique
+      if (startup && this.status === 'ready' && this.restartNow()) return
+      if (startup) this.onChange()
       this.schedule()
     })
     return this.running

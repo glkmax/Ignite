@@ -3,11 +3,22 @@ import { formatAgo, formatPercent } from '@shared/format'
 import type { LauncherState } from '@shared/ipc'
 import { useLauncher, useT } from '../store/launcher'
 
-/** Aviso na moldura quando a versão nova do launcher já está baixada: um clique reinicia e atualiza. */
+/**
+ * Aviso na moldura. Logo ao abrir, mostra a versão nova sendo baixada (o launcher reinicia sozinho
+ * ao terminar); se não deu para reiniciar sozinho, um clique reinicia e atualiza.
+ */
 export function UpdateNotice({ state }: { state: LauncherState }): React.JSX.Element | null {
   const act = useLauncher((s) => s.act)
   const t = useT().update
   const u = state.appUpdate
+  if (u.auto && u.version && (u.status === 'downloading' || u.status === 'ready')) {
+    const pct = u.status === 'downloading' && u.fraction !== null ? formatPercent(u.fraction) : null
+    return (
+      <p className="aviso aviso--update" role="status">
+        <RefreshCw size={16} strokeWidth={2} aria-hidden="true" className="girando" /> <span>{t.autoUpdating(u.version, pct)}</span>
+      </p>
+    )
+  }
   if (u.status !== 'ready' || !u.version) return null
   return (
     <p className="aviso aviso--update" role="status">

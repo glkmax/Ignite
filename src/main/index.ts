@@ -86,7 +86,21 @@ async function boot(): Promise<void> {
     supportPopup: process.env.LAUNCHER_NO_SUPPORT_POPUP !== '1'
   })
   // o próprio launcher: confere as releases do GitHub e troca os arquivos ao reiniciar
-  const updater: SelfUpdater = new SelfUpdater(() => send('state:changed', fullState()))
+  const updater: SelfUpdater = new SelfUpdater(
+    () => send('state:changed', fullState()),
+    () => {
+      // ao abrir: só reinicia sozinho se não cortar nada no meio (o download do jogo voltaria pausado)
+      const phase = manager.phaseNow
+      if (updateBusy() || phase === 'downloading' || phase === 'resolving') return false
+      // janela minimizada: o jogador já abriu o jogo
+      if (win && !win.isDestroyed() && win.isMinimized()) return false
+      if (!updater.apply(true)) return false
+      app.quit()
+      return true
+    }
+  )
+  // instalando port ou rodando os passos do jogo: trocar os arquivos agora deixaria isso pela metade
+  const updateBusy = (): boolean => manager.phaseNow === 'postInstall' || providers.getState().list.some((p) => p.task)
   const manager: DownloadManager = new DownloadManager(gameConfig, {
     onState: (state) => {
       send('state:changed', fullState(state))
@@ -291,8 +305,7 @@ async function boot(): Promise<void> {
 
   handle('update:check', () => updater.check())
   handle('update:apply', () => {
-    // instalando port ou rodando os passos do jogo: trocar os arquivos agora deixaria isso pela metade
-    if (manager.phaseNow === 'postInstall' || providers.getState().list.some((p) => p.task)) throw new Error(t().update.busy)
+    if (updateBusy()) throw new Error(t().update.busy)
     if (updater.apply(true)) app.quit()
   })
   handle('update:openPage', async () => {
@@ -331,11 +344,13 @@ async function boot(): Promise<void> {
   win.on('restore', back)
   win.on('show', back)
 
+  // confere a versão do launcher já: se houver nova, baixa enquanto o resto carrega e reinicia sozinho
+  updater.init()
+
   // estado inicial só depois da janela existir (para a barra de tarefas refletir)
   await manager.init()
   providers.setGpu(await detectGpu(() => app.getGPUInfo('basic') as Promise<{ gpuDevice?: { vendorId?: number }[] }>))
   await providers.init()
-  updater.init()
   if (process.env.LAUNCHER_NO_PORTWATCH !== '1') portwatch.start()
 
   let quitting = false

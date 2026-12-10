@@ -8,9 +8,8 @@ import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 
 /**
- * Auto update do launcher contra um GitHub simulado: acha a v0.2.0, baixa o zip, confere o SHA-256,
- * mostra "Reiniciar e atualizar" e, ao clicar, o launcher fecha e a pasta dele recebe os arquivos
- * novos sem perder data\.
+ * Auto update do launcher contra um GitHub simulado: ao abrir, acha a v0.2.0, baixa o zip, confere o
+ * SHA-256 e reinicia sozinho; a pasta dele recebe os arquivos novos sem perder data\.
  */
 const root = mkdtempSync(join(tmpdir(), 'ignite-update-'))
 const pkg = join(root, 'pkg')
@@ -68,7 +67,7 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => server.close())
 
-test('auto update: baixa a versão nova e troca os arquivos ao reiniciar, sem mexer em data\\', async () => {
+test('auto update: ao abrir, baixa a versão nova e reinicia sozinho, sem mexer em data\\', async () => {
   const userData = join(target, 'data')
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${userData}`],
@@ -84,26 +83,10 @@ test('auto update: baixa a versão nova e troca os arquivos ao reiniciar, sem me
       LAUNCHER_SELF_NO_RELAUNCH: '1'
     } as Record<string, string>
   })
-  const page = await app.firstWindow()
-  await page.waitForSelector('.comando')
-
-  await page.getByRole('button', { name: 'Configurações' }).click()
-  const secao = page.locator('.gaveta section', { hasText: 'Atualizações do Ignite' })
-  await expect(secao).toContainText('Versão 0.1.0')
-  await secao.getByRole('button', { name: 'Procurar atualização' }).click()
-
-  // baixou e conferiu: aviso na moldura e botão nos Ajustes (a pre-release 0.3.0 fica de fora)
-  const aviso = page.locator('.aviso--update')
-  await expect(aviso).toContainText('O Ignite 0.2.0 está pronto', { timeout: 20_000 })
-  await expect(secao.getByRole('button', { name: 'Reiniciar e atualizar' })).toBeVisible()
+  // sem clique nenhum: baixa, confere e fecha para o script trocar os arquivos (a pre-release 0.3.0 fica de fora)
+  await app.waitForEvent('close', { timeout: 30_000 })
+  expect(pedidos).toContain(`/dl/${zipName}`)
   expect(pedidos).not.toContain('/dl/nao-baixar.zip')
-  await page.keyboard.press('Escape')
-  await page.screenshot({ path: 'test-results/auto-update-pronto.png' })
-
-  // reiniciar: o launcher fecha e o script troca os arquivos
-  const closed = app.waitForEvent('close')
-  await aviso.getByRole('button', { name: 'Reiniciar e atualizar' }).click()
-  await closed
   const result = join(userData, 'update', 'result.json')
   await expect.poll(() => existsSync(result), { timeout: 30_000 }).toBe(true)
   expect(JSON.parse(readFileSync(result, 'utf8').replace(/^\uFEFF/, ''))).toMatchObject({ ok: true, from: '0.1.0', to: '0.2.0' })
@@ -131,7 +114,7 @@ test('auto update: baixa a versão nova e troca os arquivos ao reiniciar, sem me
   await page2.getByRole('button', { name: 'Configurações' }).click()
   const secao2 = page2.locator('.gaveta section', { hasText: 'Atualizações do Ignite' })
   await expect(secao2).toContainText('Atualizado da 0.1.0 para a 0.2.0')
-  await secao2.getByRole('button', { name: 'Procurar atualização' }).click()
+  // a consulta ao abrir já rodou sozinha
   await expect(secao2).toContainText('Você está na versão mais nova', { timeout: 10_000 })
   await expect(page2.locator('.aviso--update')).toHaveCount(0)
   await app2.close()

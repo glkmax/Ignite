@@ -209,6 +209,8 @@ export interface AppUpdateState {
   error: string | null
   /** última consulta às releases (ms) */
   checkedAt: number | null
+  /** primeira consulta depois de abrir: se achar versão nova, baixa e reinicia sozinho */
+  auto: boolean
   /** esta abertura veio de uma atualização: versão anterior */
   updatedFrom: string | null
 }
