@@ -67,6 +67,8 @@ export interface FpsStat {
   reports: number
   /** true = só testes com o mesmo processador também (o setup deste PC) */
   sameCpu: boolean
+  /** GB de memória quando a média usou só testes com a mesma memória deste PC; null = qualquer memória */
+  ram: number | null
 }
 
 /** O que o PortWatch diz de um port (portwatch-vi.xyz). */

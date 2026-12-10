@@ -798,7 +798,7 @@ function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; u
           <>
             <strong className="portwatch__valor num">{fps(pw.fps.avg)}</strong>
             <span className="nota">
-              {t.pwFpsWhere(pw.fps.reports, pw.fps.sameCpu)}
+              {t.pwFpsWhere(pw.fps.reports, pw.fps.sameCpu, pw.fps.ram)}
               {pw.fpsRt && ` · ${t.pwFpsRt(formatNumber(pw.fpsRt.avg, pw.fpsRt.avg < 10 ? 1 : 0))}`}
             </span>
           </>

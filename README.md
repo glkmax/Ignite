@@ -42,7 +42,7 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
   (NVIDIA or AMD), plus any you already installed.
 - **Recommended port and PortWatch stats.** For each port that [PortWatch](https://portwatch-vi.xyz/)
   tracks, Ignite shows its progress in the race and the average fps that PortWatch Lab testers got with
-  your graphics card (and your processor, when there are enough tests), with and without ray tracing.
+  your graphics card (and your processor and RAM, when there are enough tests), with and without ray tracing.
   The port with the best average fps on your card (ray tracing off, at least 2 tests) is tagged
   **Recommended**; with no fps data yet, the one furthest along in the race is.
 - **Several ways to play.** One button per way to start a port (for example Series X and Series S),

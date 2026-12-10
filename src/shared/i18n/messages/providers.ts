@@ -39,12 +39,13 @@ export const en = {
   // PortWatch
   pwRecommended: 'Recommended',
   pwRecommendedFull: 'Recommended for your PC',
-  pwRecommendedTip: 'Per PortWatch: the highest average fps with your graphics card, or the furthest in the race when there are no tests with it.',
+  pwRecommendedTip: 'Per PortWatch: the highest average fps with your graphics card (and your processor and RAM, when there are enough tests), or the furthest in the race when there are no tests with your card.',
   pwRace: 'Race',
   pwRaceTip: "The port's PortWatch Lab score: how far it is from running the game in full.",
   pwOnYourPc: (gpu: string | null) => (gpu ? `On your PC (${gpu})` : 'On your PC'),
   pwFps: (fps: string) => `${fps} fps`,
-  pwFpsWhere: (n: number, sameCpu: boolean) => `average of ${n} test${n === 1 ? '' : 's'}${sameCpu ? ' with your graphics card and processor' : ' with your graphics card'}, ray tracing off`,
+  pwFpsWhere: (n: number, sameCpu: boolean, ram: number | null) =>
+    `average of ${n} test${n === 1 ? '' : 's'} with your graphics card${sameCpu && ram ? `, processor and ${ram} GB of RAM` : sameCpu ? ' and processor' : ram ? ` and ${ram} GB of RAM` : ''}, ray tracing off`,
   pwFpsRt: (fps: string) => `with ray tracing: ${fps} fps`,
   pwNoFps: 'No PortWatch tests with your graphics card yet',
   pwOpen: 'PortWatch',
@@ -143,12 +144,13 @@ export const ptBR: typeof en = {
   // PortWatch
   pwRecommended: 'Recomendado',
   pwRecommendedFull: 'Recomendado para o seu PC',
-  pwRecommendedTip: 'Pelo PortWatch: o maior FPS médio com a sua placa de vídeo, ou o mais à frente na corrida quando não há testes com ela.',
+  pwRecommendedTip: 'Pelo PortWatch: o maior FPS médio com a sua placa de vídeo (e o seu processador e a sua memória, quando há testes suficientes), ou o mais à frente na corrida quando não há testes com a sua placa.',
   pwRace: 'Corrida',
   pwRaceTip: 'Pontuação do port no PortWatch Lab: o quanto falta para rodar o jogo por completo.',
   pwOnYourPc: (gpu: string | null) => (gpu ? `No seu PC (${gpu})` : 'No seu PC'),
   pwFps: (fps: string) => `${fps} fps`,
-  pwFpsWhere: (n: number, sameCpu: boolean) => `média de ${n} teste${n === 1 ? '' : 's'}${sameCpu ? ' com a sua placa e o seu processador' : ' com a sua placa'}, ray tracing desligado`,
+  pwFpsWhere: (n: number, sameCpu: boolean, ram: number | null) =>
+    `média de ${n} teste${n === 1 ? '' : 's'} com a sua placa${sameCpu && ram ? `, o seu processador e ${ram} GB de RAM` : sameCpu ? ' e o seu processador' : ram ? ` e ${ram} GB de RAM` : ''}, ray tracing desligado`,
   pwFpsRt: (fps: string) => `com ray tracing: ${fps} fps`,
   pwNoFps: 'Ainda não há testes no PortWatch com a sua placa',
   pwOpen: 'PortWatch',

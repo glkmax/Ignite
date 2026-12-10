@@ -1,6 +1,6 @@
 /**
  * Estatísticas do PortWatch (portwatch-vi.xyz) para cada port: a % na corrida e o FPS médio que os testadores
- * do Lab tiveram com a mesma placa (e, se houver testes suficientes, o mesmo processador) deste PC.
+ * do Lab tiveram com a mesma placa (e, se houver testes suficientes, o mesmo processador e a mesma memória) deste PC.
  *
  * Fontes, as mesmas que o site usa e publica:
  *  - data/community.json: pontuação do Lab por build (`lab.score` = a barra da corrida, 0-100).
@@ -35,8 +35,8 @@ export interface PortwatchData {
 
 /** Degrau do Lab a partir do qual o teste tem FPS de jogo (none, loads, boots, menu, world, playable). */
 const WORLD = 4
-/** Testes com o mesmo processador a partir dos quais a média usa só eles ("seu setup"). */
-const SAME_CPU_MIN = 3
+/** Testes com o mesmo processador e/ou a mesma memória a partir dos quais a média usa só eles ("seu setup"). */
+const SAME_SETUP_MIN = 3
 /** Testes com a placa deste PC para o FPS contar na recomendação. */
 const RECOMMEND_MIN = 2
 
@@ -111,7 +111,9 @@ export function buildFor(builds: Record<string, CommunityBuild>, repos: string[]
 
 /**
  * FPS médio de um build num modo de ray tracing, nos testes do Windows com a placa deste PC que chegaram ao
- * jogo. Com SAME_CPU_MIN testes ou mais também com o mesmo processador, usa só esses ("seu setup").
+ * jogo. Dentre eles, usa o grupo mais parecido com este PC que tenha SAME_SETUP_MIN testes ou mais, nesta ordem:
+ * mesmo processador e mesma memória, mesmo processador, mesma memória; sem nenhum, todos os da placa.
+ * A memória é a dos GB redondos (16, 32...), como o PortWatch guarda e como pc.ts lê.
  * Linha do samples: [placa, processador, ram, sistema, degrau, fps, 1% low, flags]; placa/processador são
  * índices das listas da resposta, sistema 1 = Windows, 2 = Linux, 0 = não informado.
  */
@@ -122,10 +124,21 @@ export function fpsFor(data: PortwatchData, buildId: string, pc: PcSpecs, mode: 
   const cpus = new Set(cpuIndexes(data.samples.cpus, pc.cpu))
   const games = rows.filter((r) => gpus.has(r[0]) && r[3] !== 2 && r[4] >= WORLD && r[5] > 0)
   if (!games.length) return null
-  const sameCpu = games.filter((r) => cpus.has(r[1]))
-  const use = sameCpu.length >= SAME_CPU_MIN ? sameCpu : games
-  const avg = use.reduce((s, r) => s + r[5], 0) / use.length
-  return { avg: Math.round(avg * 10) / 10, reports: use.length, sameCpu: use === sameCpu }
+  const cpu = (r: number[]): boolean => cpus.has(r[1])
+  const ram = (r: number[]): boolean => pc.ram !== null && r[2] === pc.ram
+  const groups: { rows: number[][]; sameCpu: boolean; sameRam: boolean }[] = [
+    { rows: games.filter((r) => cpu(r) && ram(r)), sameCpu: true, sameRam: true },
+    { rows: games.filter(cpu), sameCpu: true, sameRam: false },
+    { rows: games.filter(ram), sameCpu: false, sameRam: true }
+  ]
+  const pick = groups.find((g) => g.rows.length >= SAME_SETUP_MIN) ?? { rows: games, sameCpu: false, sameRam: false }
+  const avg = pick.rows.reduce((s, r) => s + r[5], 0) / pick.rows.length
+  return {
+    avg: Math.round(avg * 10) / 10,
+    reports: pick.rows.length,
+    sameCpu: pick.sameCpu,
+    ram: pick.sameRam ? pc.ram : null
+  }
 }
 
 /** Tudo o que a tela mostra de um port; null = o PortWatch não acompanha o port. */
@@ -143,7 +156,7 @@ export function statsFor(data: PortwatchData, repos: string[], pc: PcSpecs): Omi
 
 /**
  * Port recomendado para este PC, entre os que a tela mostra: o de maior FPS médio com a placa deste PC
- * (ray tracing desligado, com RECOMMEND_MIN testes ou mais); sem esse dado em nenhum, o mais à frente na
+ * (e o processador e a memória, quando fpsFor tem testes suficientes com eles; ray tracing desligado, com RECOMMEND_MIN testes ou mais); sem esse dado em nenhum, o mais à frente na
  * corrida. Empate: o primeiro da lista. null = nenhum tem dado.
  */
 export function recommend(list: { id: string; stats: Omit<PortwatchStats, 'recommended'> | null }[]): string | null {

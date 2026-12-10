@@ -5,7 +5,7 @@ import { pickGpuName, ramGb } from './pc'
 // recorte do formato real: data/community.json (builds) e api/lab/samples
 const GPUS = ['RTX 5070', 'RX 7800 XT', 'RTX 3060 12GB', 'RTX 3060 8GB', 'RTX 4060 Laptop', 'Radeon 8060S', 'Arc B580']
 const CPUS = ['Ryzen 7 5800X3D', 'Core i7-13700K', 'Ryzen 5 5600']
-const row = (gpu: number, cpu: number, fps: number, reached = 5, os = 1): number[] => [gpu, cpu, 32, os, reached, fps, fps * 0.6, 0]
+const row = (gpu: number, cpu: number, fps: number, reached = 5, os = 1, ram = 32): number[] => [gpu, cpu, ram, os, reached, fps, fps * 0.6, 0]
 const data: PortwatchData = {
   builds: {
     cnf: { name: 'LarpCity', repo: 'git.larpcity.xyz/larpcity/larp', lab: { score: 90.7 } },
@@ -21,7 +21,12 @@ const data: PortwatchData = {
       { id: 'cnf', modes: { off: [row(0, 0, 30), row(0, 0, 32), row(0, 0, 34), row(0, 1, 50), row(0, 0, 99, 3), row(0, 0, 99, 5, 2), row(1, 2, 20)], on: [row(0, 2, 25)] } },
       // MiniXS: 2 testes com a RTX 5070, outros processadores
       { id: 'minixs', modes: { off: [row(0, 1, 40), row(0, 2, 44)], on: [] } },
-      { id: 'vodka', modes: { off: [row(1, 0, 27)], on: [] } }
+      { id: 'vodka', modes: { off: [row(1, 0, 27)], on: [] } },
+      // memória: 3 testes com 16 GB (um deles com o 5800X3D), 2 com 32 GB e o 5800X3D
+      {
+        id: 'ram',
+        modes: { off: [row(0, 0, 20, 5, 1, 16), row(0, 1, 22, 5, 1, 16), row(0, 2, 24, 5, 1, 16), row(0, 0, 40), row(0, 0, 44)], on: [] }
+      }
     ]
   }
 }
@@ -64,10 +69,24 @@ describe('estatísticas de um port', () => {
     expect(buildFor(data.builds, ['androtim/minixs'])).toBe('minixs')
     expect(buildFor(data.builds, ['larpcity/larpcity-neo'])).toBeNull()
   })
-  it('FPS médio: o setup deste PC quando há testes suficientes com o mesmo processador; senão, a placa', () => {
-    expect(fpsFor(data, 'cnf', pc, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true })
-    expect(fpsFor(data, 'cnf', { ...pc, cpu: 'Core i7-13700K' }, 'off')).toEqual({ avg: 36.5, reports: 4, sameCpu: false })
-    expect(fpsFor(data, 'cnf', pc, 'on')).toEqual({ avg: 25, reports: 1, sameCpu: false })
+  it('FPS médio: o setup deste PC quando há testes suficientes com o mesmo processador e/ou memória; senão, a placa', () => {
+    // 3 testes com a placa, o processador e a memória deste PC
+    expect(fpsFor(data, 'cnf', pc, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: 32 })
+    // outro processador: os 4 com a mesma memória
+    expect(fpsFor(data, 'cnf', { ...pc, cpu: 'Core i7-13700K' }, 'off')).toEqual({ avg: 36.5, reports: 4, sameCpu: false, ram: 32 })
+    // mesmo processador, outra memória: os 3 com o processador
+    expect(fpsFor(data, 'cnf', { ...pc, ram: 16 }, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: null })
+    // memória desconhecida: só o processador conta
+    expect(fpsFor(data, 'cnf', { ...pc, ram: null }, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: null })
+    expect(fpsFor(data, 'cnf', pc, 'on')).toEqual({ avg: 25, reports: 1, sameCpu: false, ram: null })
+    // processador fora da lista, 16 GB: os 3 com essa memória
+    expect(fpsFor(data, 'ram', { ...pc, cpu: null, ram: 16 }, 'off')).toEqual({ avg: 22, reports: 3, sameCpu: false, ram: 16 })
+    // o processador vem antes da memória: com o 5800X3D e 16 GB, os 3 com o processador
+    expect(fpsFor(data, 'ram', { ...pc, ram: 16 }, 'off')).toEqual({ avg: 34.7, reports: 3, sameCpu: true, ram: null })
+    // 32 GB e o 5800X3D: só 2 testes com os dois; 3 com o processador
+    expect(fpsFor(data, 'ram', pc, 'off')).toEqual({ avg: 34.7, reports: 3, sameCpu: true, ram: null })
+    // 64 GB e outro processador: ninguém igual, todos os 5 com a placa
+    expect(fpsFor(data, 'ram', { ...pc, cpu: null, ram: 64 }, 'off')).toEqual({ avg: 30, reports: 5, sameCpu: false, ram: null })
     expect(fpsFor(data, 'vodka', pc, 'off')).toBeNull()
     expect(fpsFor(data, 'cnf', { ...pc, gpu: null }, 'off')).toBeNull()
   })
