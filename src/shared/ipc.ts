@@ -113,6 +113,12 @@ export interface ProviderInfo {
   checkedAt: number | null
   /** o providers.json declara a pasta de saves deste port */
   hasSaves: boolean
+  /** o providers.json declara o settings.ini (gráficos) deste port */
+  hasGraphics: boolean
+  /** recomendado pelo desenvolvedor do Ignite (port sem dados no PortWatch) */
+  devPick: boolean
+  /** muda quando o ícone do port (do repositório) muda; null = sem ícone ainda: a inicial do nome */
+  iconKey: string | null
   /** null = o PortWatch não acompanha este port, ou os dados ainda não chegaram */
   portwatch: PortwatchStats | null
 }
@@ -164,6 +170,68 @@ export interface SavesOverview {
 /** De onde trazer saves: os atuais de outro port ou uma cópia guardada. */
 export type SaveFrom = { port: string } | { copy: string }
 
+/** Uma opção de gráficos como o settings.ini do port a descreve (os valores vêm do próprio port). */
+export interface GraphicsOption {
+  key: string
+  /** picture = efeito lido no código do jogo; untested = o jogo lê, efeito neste PC não conhecido */
+  section: 'picture' | 'untested'
+  /** nome que o port dá (em inglês, como no arquivo) */
+  label: string
+  about: string
+  /** valores que o port aceita, além de "default" */
+  values: string[]
+  /** números seguidos que o port aceita ("0 to 100"); null = só a lista */
+  range: { min: number; max: number } | null
+  /**
+   * guardada no launcher do próprio port (o launcher.ini do Clancy Launcher), de onde o Jogar a grava a cada
+   * vez: trocar aqui troca lá. `value` é o que o jogo vai usar ('' = sem uso agora); sem `values`, só se vê
+   */
+  launcher?: boolean
+  /** valor no arquivo agora; "default" = o do port */
+  value: string
+}
+
+/** Opção do perfil que não entrou num port: ele não tem a opção, ou não aceita o valor. */
+export interface GraphicsSkip {
+  key: string
+  value: string
+  /** missing = o port não tem; value = não aceita o valor; launcher = o launcher do port não deixa agora */
+  reason: 'missing' | 'value' | 'launcher'
+  /** nome da opção (no port, ou no port de onde veio o perfil quando este não a tem) */
+  label?: string
+}
+
+/** O perfil de gráficos global: as configurações de um port guardadas no launcher. */
+export interface GraphicsProfileInfo {
+  fromId: string
+  fromName: string
+  savedAt: number
+  /** quantas opções */
+  count: number
+}
+
+/** Tudo o que a aba Gráficos de um port mostra. */
+export interface GraphicsOverview {
+  /** settings.ini para mostrar (relativo à pasta do port ou com %APPDATA%) */
+  path: string
+  /** false = o port ainda não criou o arquivo (precisa abrir o jogo uma vez) */
+  exists: boolean
+  options: GraphicsOption[]
+  /** o que o perfil global faria aqui: opções que mudariam e as que ficariam de fora; null = sem perfil */
+  profile: { changes: number; skipped: GraphicsSkip[] } | null
+  /** o Jogar deste port regrava parte do settings.ini (o Clancy, a partir do launcher.ini dele) */
+  rewrittenOnPlay: boolean
+}
+
+/** Resultado de aplicar o perfil num port. */
+export interface GraphicsApplyResult {
+  /** opções do perfil que o port tem com valor aceito */
+  applied: number
+  /** quantas mudaram de fato */
+  changed: number
+  skipped: GraphicsSkip[]
+}
+
 /** Uma versão com o texto da release (changelog). Vem sob demanda: não vai no estado. */
 export interface ReleaseNote {
   tag: string
@@ -193,6 +261,10 @@ export interface ProvidersState {
   pcGpu: string | null
   /** estimador do PortWatch com as peças deste PC; null = dados do PortWatch não carregaram */
   portwatchUrl: string | null
+  /** perfil de gráficos global; null = nenhum guardado */
+  graphicsProfile: GraphicsProfileInfo | null
+  /** aplica o perfil global em todo port antes de jogar */
+  graphicsAuto: boolean
 }
 
 /** Atualização do próprio launcher (releases do GitHub). */
@@ -308,6 +380,18 @@ export interface InvokeMap {
   'saves:deleteCopy': { args: [key: string]; ret: void }
   /** abre a pasta onde ficam as cópias */
   'saves:openCopies': { args: []; ret: void }
+  'graphics:overview': { args: [id: string]; ret: GraphicsOverview }
+  /** o ícone do port como data URL (null = ainda sem) */
+  'port:icon': { args: [id: string]; ret: string | null }
+  /** troca uma opção no settings.ini do port (só valores que ele aceita) */
+  'graphics:set': { args: [id: string, key: string, value: string]; ret: GraphicsOverview }
+  /** guarda as configurações do port como o perfil global */
+  'graphics:saveProfile': { args: [id: string]; ret: GraphicsProfileInfo }
+  /** aplica o perfil global no port */
+  'graphics:applyProfile': { args: [id: string]; ret: GraphicsApplyResult }
+  'graphics:setAuto': { args: [on: boolean]; ret: void }
+  /** abre o settings.ini do port no editor padrão */
+  'graphics:openFile': { args: [id: string]; ret: void }
   /** confere agora se há versão nova do launcher (e baixa, se houver) */
   'update:check': { args: []; ret: void }
   /** fecha o launcher, troca os arquivos pela versão baixada e abre de novo */
@@ -362,6 +446,13 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'saves:importFolder',
   'saves:deleteCopy',
   'saves:openCopies',
+  'graphics:overview',
+  'port:icon',
+  'graphics:set',
+  'graphics:saveProfile',
+  'graphics:applyProfile',
+  'graphics:setAuto',
+  'graphics:openFile',
   'update:check',
   'update:apply',
   'update:openPage'

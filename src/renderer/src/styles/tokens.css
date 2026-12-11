@@ -72,6 +72,8 @@
   --veu: linear-gradient(180deg, rgba(31, 0, 52, 0.45) 0%, rgba(31, 0, 52, 0.08) 35%, rgba(31, 0, 52, 0.55) 62%, rgba(31, 0, 52, 0.9) 100%);
   --veu-lado: linear-gradient(90deg, rgba(31, 0, 52, 0.55) 0%, rgba(31, 0, 52, 0) 55%);
   --sombra-gaveta: -24px 0 64px -16px rgba(10, 0, 20, 0.8);
+  /* lista aberta do select: flutua por cima do vidro, como a gaveta (a única outra sombra) */
+  --sombra-flutuante: 0 16px 40px -12px rgba(10, 0, 20, 0.8);
 
   /* tipografia: uma família (GTA Art Deco, 400 e 500); escala 1,25 a partir de 16px */
   --font-display: 'GTA Art Deco', ui-sans-serif, system-ui, sans-serif;

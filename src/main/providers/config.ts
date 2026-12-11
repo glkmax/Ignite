@@ -75,6 +75,16 @@ export interface ProviderConfig {
   sources: RepoRef[]
   /** só aparece em PCs com essa placa de vídeo ("nvidia" ou "amd"); null = aparece sempre */
   gpu: 'nvidia' | 'amd' | null
+  /**
+   * recomendado por quem mantém o Ignite: vale para port que o PortWatch não acompanha (lá não há FPS
+   * para comparar). Selo próprio, ao lado do "Recomendado" do PortWatch, que continua valendo.
+   */
+  devPick: boolean
+  /**
+   * ícone do port: caminho de uma imagem dentro do repositório principal (.png, .jpg, .webp, .gif, .ico);
+   * null = o avatar do dono do repositório no GitHub
+   */
+  icon: string | null
   /** arquivo da release na primeira instalação (curinga * e ?); padrão: o primeiro .zip */
   asset: string
   /** arquivo usado quando já está instalado (ex.: o ...-UPDATE.zip); null = sempre `asset` */
@@ -91,6 +101,11 @@ export interface ProviderConfig {
    * (ex.: "storage" no MiniXS: saves\ e storage\ juntos em <TitleId>\). Só nomes de pasta.
    */
   savesWith: string[]
+  /**
+   * settings.ini dos gráficos (data/<TitleId>/settings.ini), com as mesmas raízes da pasta de saves;
+   * null = não declarado (sem a aba Gráficos nem o perfil global)
+   */
+  graphics: string | null
   /** roda em ordem depois de cada instalação/atualização (vazio = nada) */
   setup: ProviderAction[]
   /** roda em ordem, esperando terminar, toda vez antes de Jogar (ex.: reapontar a pasta do jogo) */
@@ -275,6 +290,33 @@ function parseSaves(v: unknown, where: string): string | null {
   return norm
 }
 
+/** settings.ini dos gráficos: mesmas raízes e regras da pasta de saves, terminando num arquivo .ini. */
+function parseIcon(v: unknown, where: string): string | null {
+  const s = str(v, where, false)
+  if (s === null) return null
+  const norm = s.trim().replaceAll('\\', '/')
+  const parts = norm.split('/')
+  if (parts.includes('..') || parts.includes('') || parts.includes('.') || !/\.(png|jpe?g|webp|gif|ico)$/i.test(norm)) fail(where, t().portsConfig.config.iconFile)
+  return norm
+}
+
+function parseGraphicsFile(v: unknown, where: string): string | null {
+  const s = str(v, where, false)
+  if (s === null) return null
+  const norm = s.trim().replaceAll('\\', '/')
+  const m = /^\{([a-z]+)\}\/([^{}]+)$/.exec(norm)
+  const parts = m ? m[2].split('/') : []
+  const ok =
+    m &&
+    (SAVES_ROOTS as readonly string[]).includes(m[1]) &&
+    !parts.includes('..') &&
+    !parts.includes('') &&
+    /\.ini$/i.test(parts[parts.length - 1]) &&
+    (m[1] === 'port' || parts.length >= 3)
+  if (!ok) fail(where, t().portsConfig.config.graphicsFile)
+  return norm
+}
+
 /** Nomes de pasta vizinhas da de saves (sem barras); a de saves e o arquivo da cópia não valem. */
 function parseSavesWith(v: unknown, saves: unknown, where: string): string[] {
   if (v === undefined) return []
@@ -338,11 +380,14 @@ export function parseProvidersConfig(text: string): ProviderConfig[] {
       source: sources[0].source,
       sources,
       gpu: parseGpu(o.gpu, `${w}.gpu`),
+      devPick: o.devPick === true,
+      icon: parseIcon(o.icon, `${w}.icon`),
       asset: str(o.asset, `${w}.asset`, false) ?? '*.zip',
       updateAsset: str(o.updateAsset, `${w}.updateAsset`, false),
       preserve: parsePreserve(o.preserve, `${w}.preserve`),
       saves: parseSaves(o.saves, `${w}.saves`),
       savesWith: parseSavesWith(o.savesWith, o.saves, `${w}.savesWith`),
+      graphics: parseGraphicsFile(o.graphics, `${w}.graphics`),
       setup: parseActions(o.setup, `${w}.setup`, false),
       beforePlay: parseActions(o.beforePlay, `${w}.beforePlay`, false),
       play: parseActions(o.play, `${w}.play`, true)

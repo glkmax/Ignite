@@ -12,6 +12,7 @@ export const en = {
   paused: 'Paused. Resumes where it left off.',
   finishing: 'Finishing installation.',
   installing: (name: string, tag: string | null) => `${name}: installing ${tag ?? ''}`.trim() + '.',
+  removing: (name: string) => `${name}: removing.`,
   updateAvailable: (name: string, tag: string | null) => `New ${name} version: ${tag}. Update whenever you like.`,
   readyToPlay: (name: string, tag: string) => `Ready to play with ${name} ${tag}.`,
   installToPlay: (name: string, site: string) => `Install ${name} to play. Versions come from ${site} releases.`,
@@ -33,6 +34,7 @@ export const ptBR: typeof en = {
   paused: 'Pausado. Continua de onde parou.',
   finishing: 'Finalizando a instalação.',
   installing: (name: string, tag: string | null) => `${name}: instalando ${tag ?? ''}`.trim() + '.',
+  removing: (name: string) => `${name}: removendo.`,
   updateAvailable: (name: string, tag: string | null) => `Nova versão de ${name}: ${tag}. Atualize quando quiser.`,
   readyToPlay: (name: string, tag: string) => `Pronto para jogar com ${name} ${tag}.`,
   installToPlay: (name: string, site: string) =>

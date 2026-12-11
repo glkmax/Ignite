@@ -8,16 +8,31 @@ import {
   FolderInput,
   FolderOpen,
   Languages,
+  FileText,
+  Save,
+  Wand2,
   LoaderCircle,
   Play,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   X
 } from 'lucide-react'
 import { formatAgo, formatBytes, formatDate, formatNumber } from '@shared/format'
 import type { Messages } from '@shared/i18n'
-import type { LauncherState, ProviderInfo, ProviderTask, ProviderVersion, ReleaseNote, SaveFrom, SavesOverview } from '@shared/ipc'
+import type {
+  GraphicsOption,
+  GraphicsOverview,
+  GraphicsSkip,
+  LauncherState,
+  ProviderInfo,
+  ProviderTask,
+  ProviderVersion,
+  ReleaseNote,
+  SaveFrom,
+  SavesOverview
+} from '@shared/ipc'
 import { splitPortuguese } from '../lib/markdown'
 import { useLauncher, useT } from '../store/launcher'
 import { Markdown } from './Markdown'
@@ -35,6 +50,7 @@ type T = Messages['providers']
 function taskText(task: ProviderTask, t: T): string {
   // inteiro: cabe no CTA
   if (task.kind === 'download' && task.fraction !== null) return t.downloadingPct(Math.floor(task.fraction * 100))
+  if (task.kind === 'remove' && task.fraction !== null) return t.removingPct(Math.floor(task.fraction * 100))
   return t.task[task.kind]
 }
 
@@ -74,6 +90,38 @@ type Filtro = 'todos' | 'instalados' | 'atualizar'
 
 // ---------------------------------------------------------------- índice
 
+/** Ícones já pedidos ao main (id|chave → data URL): a linha e a ficha usam o mesmo, sem pedir de novo. */
+const icones = new Map<string, string | null>()
+
+/**
+ * Ícone do port, tirado do repositório dele (o do launcher do port ou o avatar do dono). Enquanto não chega,
+ * ou se não há, a inicial do nome: nada de arte inventada.
+ */
+function PortIcon({ p, tamanho }: { p: ProviderInfo; tamanho: 'linha' | 'ficha' }): React.JSX.Element {
+  const act = useLauncher((s) => s.act)
+  const k = p.iconKey ? `${p.id}|${p.iconKey}` : null
+  const [src, setSrc] = useState<string | null>(k ? (icones.get(k) ?? null) : null)
+  useEffect(() => {
+    if (!k) return setSrc(null)
+    if (icones.has(k)) return setSrc(icones.get(k)!)
+    let live = true
+    void act('port:icon', p.id).then((u) => {
+      icones.set(k, u ?? null)
+      if (live) setSrc(u ?? null)
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k])
+  const px = tamanho === 'ficha' ? 48 : 32
+  return (
+    <span className="port-icone" data-tamanho={tamanho} aria-hidden="true">
+      {src ? <img src={src} alt="" width={px} height={px} draggable={false} /> : <span className="port-icone__inicial">{p.name.trim().charAt(0)}</span>}
+    </span>
+  )
+}
+
 function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const t = useT().providers
@@ -86,12 +134,18 @@ function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): R
   return (
     <label ref={ref} className="provider" data-selecionado={selected || undefined}>
       <input type="radio" name="provider" className="provider__radio" checked={selected} onChange={() => void act('provider:select', p.id)} />
+      <PortIcon p={p} tamanho="linha" />
       <span className="provider__texto">
         <span className="provider__linha">
           <span className="provider__nome">{p.name}</span>
           {p.portwatch?.recommended && (
             <span className="selo provider__selo" data-tom="ok" title={t.pwRecommendedTip}>
               {t.pwRecommended}
+            </span>
+          )}
+          {p.devPick && (
+            <span className="selo provider__selo" data-tom="novo" title={t.devPickTip}>
+              {t.devPick}
             </span>
           )}
         </span>
@@ -429,10 +483,10 @@ function Badges({ v, p }: { v: ProviderVersion; p: ProviderInfo }): React.JSX.El
   )
 }
 
-type Aba = 'versoes' | 'saves'
+type Aba = 'versoes' | 'saves' | 'graficos'
 
 /**
- * Miolo da ficha: abas Versões (linha do tempo com changelog) e Saves. As duas ocupam o mesmo lugar e
+ * Miolo da ficha: abas Versões (linha do tempo com changelog), Saves e Gráficos. As duas ocupam o mesmo lugar e
  * rolam por dentro; o rodapé (Jogar) fica.
  */
 function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void }): React.JSX.Element {
@@ -440,7 +494,7 @@ function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrere
   const t = useT().providers
   const versions = visibleVersions(p, showPrerelease)
   const novas = p.installed ? versions.filter((v) => v.publishedAt > p.installed!.publishedAt).length : 0
-  const atual: Aba = p.hasSaves ? aba : 'versoes'
+  const atual: Aba = (aba === 'saves' && p.hasSaves) || (aba === 'graficos' && p.hasGraphics) ? aba : 'versoes'
   const tabs: { id: Aba; label: React.ReactNode }[] = [
     {
       id: 'versoes',
@@ -450,7 +504,8 @@ function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrere
         </>
       )
     },
-    ...(p.hasSaves ? [{ id: 'saves' as const, label: t.saves }] : [])
+    ...(p.hasSaves ? [{ id: 'saves' as const, label: t.saves }] : []),
+    ...(p.hasGraphics ? [{ id: 'graficos' as const, label: t.graphics }] : [])
   ]
   return (
     <section className="versoes">
@@ -483,7 +538,13 @@ function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrere
         )}
       </div>
       <div className="versoes__painel" role="tabpanel" id={`painel-${atual}-${p.id}`} aria-labelledby={`aba-${atual}-${p.id}`}>
-        {atual === 'versoes' ? <LinhaDoTempo p={p} showPrerelease={showPrerelease} /> : <SavesView p={p} />}
+        {atual === 'versoes' ? (
+          <LinhaDoTempo p={p} showPrerelease={showPrerelease} />
+        ) : atual === 'saves' ? (
+          <SavesView p={p} />
+        ) : (
+          <GraficosView p={p} />
+        )}
       </div>
     </section>
   )
@@ -714,6 +775,279 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
   )
 }
 
+// ---------------------------------------------------------------- gráficos
+
+function useGraphics(p: ProviderInfo, profileAt: number | null): [GraphicsOverview | null, (o?: GraphicsOverview) => void] {
+  const act = useLauncher((s) => s.act)
+  const [data, setData] = useState<GraphicsOverview | null>(null)
+  const [n, setN] = useState(0)
+  const key = `${p.id}|${p.installed?.tag ?? ''}|${p.task?.kind ?? ''}|${profileAt ?? ''}|${n}`
+  useEffect(() => {
+    let live = true
+    void act('graphics:overview', p.id).then((o) => {
+      if (live && o) setData(o)
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return [data, (o) => (o ? setData(o) : setN((x) => x + 1))]
+}
+
+function skipText(s: GraphicsSkip, t: T, port: string): string {
+  const why = s.reason === 'missing' ? t.skipMissing : s.reason === 'launcher' ? t.skipLauncher(port) : t.skipValue
+  return `${s.label ?? s.key} = ${s.value} (${why})`
+}
+
+/** Valores que o port lista para a opção; o de agora entra mesmo se o port não o lista (arquivo mexido à mão). */
+function choicesOf(o: GraphicsOption): string[] {
+  const list = [...o.values]
+  if (o.range && o.range.max - o.range.min <= 200) for (let i = o.range.min; i <= o.range.max; i++) list.push(String(i))
+  const cur = o.value || 'default'
+  if (cur !== 'default' && !list.some((v) => v.toLowerCase() === cur.toLowerCase())) list.unshift(cur)
+  return list
+}
+
+/** Opção que o port só deixa desligar ou ligar: vira interruptor. */
+function isSwitch(o: GraphicsOption): boolean {
+  const v = o.values.map((x) => x.toLowerCase()).sort()
+  return !o.range && v.length === 2 && v[0] === 'off' && v[1] === 'on'
+}
+
+/**
+ * Interruptor de uma opção off/on. Três estados, como no arquivo: ligado, desligado ou o padrão do port
+ * (o launcher não sabe qual é: mostra "Padrão do port" com o interruptor apagado). Tocar liga ou desliga;
+ * "Padrão" volta ao do port.
+ */
+function InterruptorGrafico({ o, disabled, onSet }: { o: GraphicsOption; disabled: boolean; onSet: (key: string, value: string) => void }): React.JSX.Element {
+  const t = useT().providers
+  const cur = (o.value || 'default').toLowerCase()
+  const on = cur === 'on'
+  const text = (v: 'on' | 'off'): string => o.values.find((x) => x.toLowerCase() === v) ?? v
+  return (
+    <span className="grafico__valor grafico__interruptor">
+      {cur !== 'default' && (
+        <button className="botao-texto grafico__padrao" disabled={disabled} title={t.backToDefaultHint(o.label)} onClick={() => onSet(o.key, 'default')}>
+          <RotateCcw size={14} strokeWidth={2} aria-hidden="true" /> {t.backToDefault}
+        </button>
+      )}
+      <span className="grafico__estado nota" aria-hidden="true">
+        {cur === 'default' ? t.portDefault : on ? t.switchOn : t.switchOff}
+      </span>
+      <button
+        id={`grafico-${o.key}`}
+        role="switch"
+        aria-checked={on}
+        aria-label={`${o.label}: ${cur === 'default' ? t.portDefault : on ? t.switchOn : t.switchOff}`}
+        className="interruptor"
+        data-padrao={cur === 'default' || undefined}
+        disabled={disabled}
+        onClick={() => onSet(o.key, text(on ? 'off' : 'on'))}
+      >
+        <span className="interruptor__bola" aria-hidden="true" />
+      </button>
+    </span>
+  )
+}
+
+function OpcaoGrafica({
+  o,
+  port,
+  disabled,
+  onSet
+}: {
+  o: GraphicsOption
+  port: string
+  disabled: boolean
+  onSet: (key: string, value: string) => void
+}): React.JSX.Element {
+  const t = useT().providers
+  const id = `grafico-${o.key}`
+  // do launcher do port (Clancy Launcher) sem uso agora, ou sem nada para escolher: só o valor
+  const origem = o.launcher ? <span className="grafico__origem nota">{t.inPortLauncher(port)}</span> : null
+  if (o.launcher && (!o.value || o.values.length === 0)) {
+    return (
+      <li className="grafico" data-launcher="">
+        <span className="grafico__nome" title={o.about || undefined}>
+          {o.label}
+          <span className="grafico__chave nota">{o.key}</span>
+        </span>
+        <span className="grafico__valor grafico__fixo" id={id}>
+          <span className={o.value ? undefined : 'nota'}>{o.value || t.notInUse}</span>
+          {origem}
+        </span>
+      </li>
+    )
+  }
+  if (isSwitch(o)) {
+    return (
+      <li className="grafico">
+        <label className="grafico__nome" htmlFor={id} title={o.about || undefined}>
+          {o.label}
+          <span className="grafico__chave nota">{o.key}</span>
+          {origem}
+        </label>
+        <InterruptorGrafico o={o} disabled={disabled} onSet={onSet} />
+      </li>
+    )
+  }
+  const cur = o.value || 'default'
+  const choices = choicesOf(o)
+  const match = choices.find((v) => v.toLowerCase() === cur.toLowerCase()) ?? 'default'
+  return (
+    <li className="grafico">
+      <label className="grafico__nome" htmlFor={id} title={o.about || undefined}>
+        {o.label}
+        <span className="grafico__chave nota">{o.key}</span>
+        {origem}
+      </label>
+      <select id={id} className="campo grafico__valor" value={match} disabled={disabled} onChange={(e) => onSet(o.key, e.target.value)}>
+        <option value="default" data-padrao="">
+          {t.portDefault}
+        </option>
+        <hr />
+        {choices.map((v) => (
+          <option key={v} value={v}>
+            {v}
+          </option>
+        ))}
+      </select>
+    </li>
+  )
+}
+
+/**
+ * Aba Gráficos: as opções do settings.ini do port (o próprio arquivo diz quais são e que valores aceitam)
+ * e o perfil global, que leva as configurações de um port para os outros: cada port recebe só o que tem.
+ */
+function GraficosView({ p }: { p: ProviderInfo }): React.JSX.Element {
+  const act = useLauncher((s) => s.act)
+  const profile = useLauncher((s) => s.state?.providers.graphicsProfile ?? null)
+  const auto = useLauncher((s) => s.state?.providers.graphicsAuto ?? false)
+  const [ov, refresh] = useGraphics(p, profile?.savedAt ?? null)
+  const t = useT().providers
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [deFora, setDeFora] = useState<GraphicsSkip[]>([])
+  const pode = p.installed !== null && p.task === null && ov?.exists === true
+
+  const trocar = async (key: string, value: string): Promise<void> => {
+    setAviso(null)
+    setDeFora([])
+    const o = await act('graphics:set', p.id, key, value)
+    if (o) refresh(o)
+  }
+  const guardar = async (): Promise<void> => {
+    setDeFora([])
+    const r = await act('graphics:saveProfile', p.id)
+    if (r) setAviso(t.profileSaved(p.name, r.count))
+  }
+  const aplicar = async (): Promise<void> => {
+    const r = await act('graphics:applyProfile', p.id)
+    if (r) {
+      setAviso(t.profileApplied(p.name, r.changed))
+      setDeFora(r.skipped)
+    }
+    refresh()
+  }
+
+  if (!ov) return <p className="versoes__vazio nota">{t.readingGraphics}</p>
+  const picture = ov.options.filter((o) => o.section === 'picture')
+  const untested = ov.options.filter((o) => o.section === 'untested')
+  // antes de aplicar: o que ficaria de fora neste port; depois: o que ficou
+  const skipped = deFora.length ? deFora : (ov.profile?.skipped ?? [])
+  const mudancas = ov.profile?.changes ?? 0
+  return (
+    <div className="graficos">
+      <div className="saves__atual">
+        <div className="saves__texto">
+          <p className="saves__titulo">{t.graphicsProfile}</p>
+          <p className="nota saves__meta">{profile ? t.profileFrom(profile.fromName, profile.count, formatAgo(profile.savedAt)) : t.noProfile}</p>
+        </div>
+        <div className="saves__acoes">
+          {profile ? (
+            <ConfirmButton
+              label={t.saveProfile}
+              armedLabel={t.confirm}
+              title={t.replaceProfileHint(profile.fromName)}
+              icon={<Save size={16} strokeWidth={2} aria-hidden="true" />}
+              disabled={!pode}
+              onConfirm={() => void guardar()}
+            />
+          ) : (
+            <button className="botao-texto" disabled={!pode} onClick={() => void guardar()}>
+              <Save size={16} strokeWidth={2} aria-hidden="true" /> {t.saveProfile}
+            </button>
+          )}
+          {profile && (
+            <button className="botao-texto" disabled={!pode || mudancas === 0} onClick={() => void aplicar()}>
+              <Wand2 size={16} strokeWidth={2} aria-hidden="true" /> {pode && mudancas === 0 ? t.matchesProfile : t.applyProfile(mudancas)}
+            </button>
+          )}
+        </div>
+      </div>
+      {profile && (
+        <label className="caixa graficos__auto">
+          <input type="checkbox" checked={auto} onChange={(e) => void act('graphics:setAuto', e.target.checked)} />
+          {t.autoApply}
+        </label>
+      )}
+
+      <p className="saves__aviso nota" role="status">
+        {aviso}
+      </p>
+      {profile && pode && skipped.length > 0 && (
+        <p className="nota graficos__fora">
+          {t.leftOut(p.name)} {skipped.map((s) => skipText(s, t, p.name)).join(' · ')}
+        </p>
+      )}
+      {pode && auto && profile && <p className="nota graficos__fora">{t.autoNote(p.name)}</p>}
+      {pode && ov.rewrittenOnPlay && !auto && <p className="nota graficos__fora">{t.rewrittenOnPlay(p.name)}</p>}
+
+      <div className="saves__topo">
+        <h3 className="rotulo">{t.optionsOf(p.name)}</h3>
+        <div className="saves__acoes">
+          {ov.exists && (
+            <button className="botao-texto" onClick={() => void act('graphics:openFile', p.id)} title={ov.path.replaceAll('/', '\\')}>
+              <FileText size={16} strokeWidth={2} aria-hidden="true" /> {t.openSettingsFile}
+            </button>
+          )}
+        </div>
+      </div>
+      {!p.installed ? (
+        <p className="versoes__vazio nota">{t.installToUseGraphics(p.name)}</p>
+      ) : !ov.exists ? (
+        <p className="versoes__vazio nota">{t.graphicsNotCreatedYet(p.name)}</p>
+      ) : ov.options.length === 0 ? (
+        <p className="versoes__vazio nota">{t.noGraphicsOptions(p.name)}</p>
+      ) : (
+        <div className="graficos__lista">
+          {picture.length > 0 && (
+            <>
+              <h4 className="rotulo graficos__grupo">{t.pictureOptions}</h4>
+              <ul className="graficos__opcoes">
+                {picture.map((o) => (
+                  <OpcaoGrafica key={o.key} o={o} port={p.name} disabled={!pode} onSet={(k, v) => void trocar(k, v)} />
+                ))}
+              </ul>
+            </>
+          )}
+          {untested.length > 0 && (
+            <details className="graficos__mais">
+              <summary className="rotulo graficos__grupo">{t.untestedOptions(untested.length)}</summary>
+              <ul className="graficos__opcoes">
+                {untested.map((o) => (
+                  <OpcaoGrafica key={o.key} o={o} port={p.name} disabled={!pode} onSet={(k, v) => void trocar(k, v)} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function MainAction({ p, showPrerelease }: { p: ProviderInfo; showPrerelease: boolean }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [chosen] = useChosen(p, showPrerelease)
@@ -782,7 +1116,19 @@ function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; u
   const act = useLauncher((s) => s.act)
   const t = useT().providers
   const pw = p.portwatch
-  if (!pw) return null
+  const pick = p.devPick && (
+    <span className="selo" data-tom="novo" title={t.devPickTip}>
+      {t.devPickFull}
+    </span>
+  )
+  // sem dados no PortWatch: só a recomendação do desenvolvedor, se houver
+  if (!pw)
+    return pick ? (
+      <div className="portwatch">
+        {pick}
+        <span className="nota">{t.pwNotTracked}</span>
+      </div>
+    ) : null
   const fps = (v: number): string => t.pwFps(formatNumber(v, v < 10 ? 1 : 0))
   return (
     <div className="portwatch" aria-label="PortWatch">
@@ -813,6 +1159,7 @@ function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; u
           {t.pwRecommendedFull}
         </span>
       )}
+      {pick}
       {url && (
         <button className="botao-texto portwatch__link" onClick={() => void act('shell:openLink', url)} title={t.pwOpenTip}>
           <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pwOpen}
@@ -838,6 +1185,7 @@ function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: Pro
   return (
     <article className="ficha" aria-labelledby={`ficha-${p.id}`}>
       <header className="ficha__topo">
+        <PortIcon p={p} tamanho="ficha" />
         <div className="ficha__titulo">
           <h2 className="ficha__nome" id={`ficha-${p.id}`}>
             {p.name}

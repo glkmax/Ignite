@@ -7,6 +7,7 @@
 import { spawn, type SpawnOptions } from 'node:child_process'
 import { existsSync, openSync, closeSync } from 'node:fs'
 import { prepareClancyStart } from './clancy'
+import { electronMonitorSize } from './monitor'
 import { dirname, extname, isAbsolute, join, normalize } from 'node:path'
 import type { ProviderAction } from './config'
 import { t } from '../../shared/i18n'
@@ -80,7 +81,12 @@ export function runAndWait(a: ProviderAction, env: Record<string, string>, logFi
 }
 
 /** Jogar: abre solto do launcher (fechar o launcher não fecha o jogo). */
-export function runDetached(a: ProviderAction, env: Record<string, string>, label: string, portDir?: string): Promise<void> {
+export function runDetached(
+  a: ProviderAction,
+  env: Record<string, string>,
+  label: string,
+  portDir?: string
+): Promise<void> {
   if (a.clancy && portDir) return runClancy(a, env, label, portDir)
   const { cmd, opts } = prepare(a, env, label)
   return new Promise((resolve, reject) => {
@@ -97,8 +103,8 @@ export function runDetached(a: ProviderAction, env: Record<string, string>, labe
  * Jogar como o PLAY do Clancy Launcher: mesmas variáveis, mesmos arquivos do jogo, saída em
  * logs\play.log e play-out.log, sem janela. As variáveis CLANCY_* herdadas não passam: só as dele.
  */
-function runClancy(a: ProviderAction, env: Record<string, string>, label: string, portDir: string): Promise<void> {
-  const start = prepareClancyStart(portDir, a.clancy === 'ini' ? null : a.clancy)
+async function runClancy(a: ProviderAction, env: Record<string, string>, label: string, portDir: string): Promise<void> {
+  const start = prepareClancyStart(portDir, a.clancy === 'ini' ? null : a.clancy, electronMonitorSize)
   if (!existsSync(start.exe)) throw new Error(t().portsConfig.runner.fileNotFound(label, start.exe))
   const base = Object.fromEntries(Object.entries({ ...process.env, ...env, ...a.env }).filter(([k]) => !k.toUpperCase().startsWith('CLANCY_')))
   const out = openSync(start.logs.out, 'w')

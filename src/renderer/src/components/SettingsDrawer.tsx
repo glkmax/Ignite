@@ -14,6 +14,16 @@ const limits = (t: Messages): { kib: number; label: string }[] => [
   { kib: 50 * 1024, label: '50 MB/s' }
 ]
 
+/** O alvo da tecla está num select com a lista aberta? */
+function inOpenSelect(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  try {
+    return target.closest('select')?.matches(':open') ?? false
+  } catch {
+    return false // Chromium sem :open: a lista é a do sistema e a tecla nem chega aqui
+  }
+}
+
 export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.Element {
   const open = useLauncher((s) => s.drawerOpen)
   const setDrawer = useLauncher((s) => s.setDrawer)
@@ -27,7 +37,8 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
     if (!open) return
     closeRef.current?.focus()
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setDrawer(false)
+      // Esc com a lista de um select aberta fecha só a lista (appearance: base-select manda a tecla à página)
+      if (e.key === 'Escape' && !inOpenSelect(e.target)) setDrawer(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -128,7 +139,10 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
               if (isLocalePref(e.target.value)) void act('settings:setLocale', e.target.value)
             }}
           >
-            <option value="auto">{t.common.languageAuto(t.common.languageNames[state.systemLocale])}</option>
+            <option value="auto" data-padrao="">
+              {t.common.languageAuto(t.common.languageNames[state.systemLocale])}
+            </option>
+            <hr />
             {LOCALES.map((l) => (
               <option key={l} value={l} lang={l}>
                 {t.common.languageNames[l]}

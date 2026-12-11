@@ -24,6 +24,7 @@
         "mods"
       ],
       "saves": "{port}/data/7952987A/saves",
+      "graphics": "{port}/data/7952987A/settings.ini",
       "setup": [
         {
           "run": "{port}/bin/configure.ps1",
@@ -94,6 +95,7 @@
         "mods"
       ],
       "saves": "{port}/data/7952987A/saves",
+      "graphics": "{port}/data/7952987A/settings.ini",
       "setup": [
         {
           "run": "{port}/bin/configure.ps1",
@@ -152,6 +154,7 @@
         "LarpNeo/mods"
       ],
       "saves": "{port}/LarpNeo/data/7952987A/saves",
+      "graphics": "{port}/LarpNeo/data/7952987A/settings.ini",
       "setup": [
         {
           "run": "{port}/LarpNeo/bin/configure.ps1",
@@ -221,6 +224,7 @@
         "LarpNeo/mods"
       ],
       "saves": "{port}/LarpNeo/data/7952987A/saves",
+      "graphics": "{port}/LarpNeo/data/7952987A/settings.ini",
       "setup": [
         {
           "run": "{port}/LarpNeo/bin/configure.ps1",
@@ -259,6 +263,7 @@
     {
       "id": "clancy",
       "name": "Clancy",
+      "devPick": true,
       "description": {
         "en": "Clancy port with its own launcher (graphics, controls and the game folder are set there). Works on NVIDIA and AMD.",
         "pt-BR": "Port Clancy, com launcher próprio (gráficos, controles e pasta do jogo ficam nele). Serve em NVIDIA e AMD."
@@ -272,6 +277,7 @@
         "logs"
       ],
       "saves": "{port}/data/7952987A/saves",
+      "graphics": "{port}/data/7952987A/settings.ini",
       "setup": [
         {
           "ini": "{port}/launcher.ini",
@@ -345,6 +351,7 @@
         "ultrawide"
       ],
       "saves": "{appdata}/app.skuza.vodka/data/7952987A/saves",
+      "graphics": "{appdata}/app.skuza.vodka/data/7952987A/settings.ini",
       "setup": [
         {
           "json": "{port}\\launcher-config.json",
@@ -399,6 +406,7 @@
         "logs"
       ],
       "saves": "{localappdata}/victory/data/7952987A/saves",
+      "graphics": "{localappdata}/victory/data/7952987A/settings.ini",
       "savesWith": [
         "storage"
       ],

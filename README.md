@@ -49,6 +49,10 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
   with setup steps that run before each play.
 - **Saves.** Back up, restore and bring saves from another port or folder. Ignite backs them up on its
   own before every update, rollback or removal.
+- **Graphics profile.** A Graphics tab with each port's own options and values, read from its
+  `settings.ini`. Save one port's settings as a profile and apply it to the others: each port gets only
+  the options it has, with values it accepts (XeSS on one, DittoSR on another), and Ignite lists what was
+  left out. It can also apply the profile to every port before playing.
 - **Self-update.** Ignite checks its own releases when it opens and updates itself on the spot,
   keeping your settings, ports and saves. If you're in the middle of something, it waits for a restart.
 - **English and Brazilian Portuguese**, following Windows (changeable in Settings).

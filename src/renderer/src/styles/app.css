@@ -532,6 +532,147 @@ p {
   color: var(--tinta);
 }
 
+/*
+ * Select. Fechado: a pílula do campo, com o chevron da lucide (traço 2) no lugar da seta do Windows; hover
+ * como o do botão. Aberto: a lista é peça do launcher, não a do sistema (appearance: base-select,
+ * Chromium 135+; o select continua nativo: teclado, digitar para achar, leitor de tela). A opção escolhida
+ * leva o ponto da versão escolhida na linha do tempo (rosa com miolo dourado): escolher é o mesmo gesto
+ * nas duas. O valor que deixa o port ou o sistema decidir ("Padrão do port", "Automático") fica em cima,
+ * separado por <hr>, e em tinta-3 quando é o escolhido: lê como "não mexi".
+ */
+select.campo {
+  cursor: pointer;
+  transition:
+    border-color var(--d-rapida) ease,
+    background-color var(--d-rapida) ease;
+}
+select.campo:hover:not(:disabled) {
+  border-color: var(--gv-pink);
+  background-color: rgba(248, 79, 163, 0.15);
+}
+select.campo:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+@supports (appearance: base-select) {
+  select.campo,
+  select.campo::picker(select) {
+    appearance: base-select;
+  }
+  select.campo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--e-1);
+    font-size: var(--t-corpo);
+  }
+  select.campo::picker-icon {
+    content: '';
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    background: currentColor;
+    color: var(--tinta-3);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition:
+      rotate var(--d-rapida) var(--curva),
+      color var(--d-rapida) ease;
+  }
+  select.campo:open {
+    border-color: var(--gv-pink);
+  }
+  select.campo:open::picker-icon {
+    rotate: 180deg;
+    color: var(--gv-pink);
+  }
+  select.campo:has(option[data-padrao]:checked) {
+    color: var(--tinta-3);
+  }
+
+  select.campo::picker(select) {
+    min-inline-size: anchor-size(inline);
+    max-block-size: min(360px, 50vh);
+    margin-block: var(--e-meio);
+    padding: var(--e-meio);
+    border: 1.5px solid var(--linha-forte);
+    border-radius: var(--r-painel);
+    background: var(--superficie);
+    box-shadow: var(--sombra-flutuante);
+    color: var(--tinta-2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--linha-forte) transparent;
+    opacity: 0;
+    translate: 0 -4px;
+    transition:
+      opacity var(--d-rapida) ease,
+      translate var(--d-rapida) var(--curva),
+      display var(--d-rapida) allow-discrete,
+      overlay var(--d-rapida) allow-discrete;
+  }
+  select.campo:open::picker(select) {
+    opacity: 1;
+    translate: 0 0;
+  }
+  @starting-style {
+    select.campo:open::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+
+  select.campo option {
+    display: flex;
+    align-items: center;
+    gap: var(--e-2);
+    min-block-size: var(--alvo);
+    padding: 0 var(--e-3) 0 var(--e-2);
+    border-radius: var(--r-item);
+    font-size: var(--t-corpo);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--d-rapida) ease,
+      color var(--d-rapida) ease;
+  }
+  select.campo option:hover,
+  select.campo option:focus-visible {
+    background: rgba(248, 79, 163, 0.15);
+    color: var(--tinta);
+  }
+  select.campo option:focus-visible {
+    outline: 2px solid var(--foco);
+    outline-offset: -2px;
+  }
+  select.campo option:checked {
+    color: var(--tinta);
+    font-weight: 500;
+  }
+  select.campo option[data-padrao]:not(:checked) {
+    color: var(--tinta-3);
+  }
+  /* o ponto da versão escolhida (.versao__ponto); nas outras opções o lugar fica guardado */
+  select.campo option::checkmark {
+    content: '';
+    order: -1;
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--gv-pink);
+    border-radius: var(--r-controle);
+    background: radial-gradient(circle, var(--gv-gold) 0 3px, var(--gv-pink) 4px 100%);
+    box-shadow: 0 0 10px rgba(248, 79, 163, 0.6);
+  }
+  select.campo hr {
+    height: 1px;
+    margin: var(--e-meio) var(--e-2);
+    border: 0;
+    background: var(--linha);
+  }
+}
+
 /* ---------- gaveta de ajustes ---------- */
 .escrim {
   position: fixed;
@@ -866,9 +1007,10 @@ p {
   position: relative;
   flex-shrink: 0; /* na lista com rolagem, linha não encolhe: rola */
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--e-2);
+  /* rádio, ícone e nome andam juntos: 8px (com 16px o nome não cabia na coluna de 1024px) */
+  gap: var(--e-1);
   min-height: var(--alvo);
   padding: var(--e-1) var(--e-2);
   border-radius: var(--r-item);
@@ -907,8 +1049,9 @@ p {
 }
 .provider__linha {
   display: flex;
+  flex-wrap: wrap; /* sem espaço, o selo desce: o nome não é cortado por ele */
   align-items: center;
-  gap: var(--e-1);
+  gap: 2px var(--e-1);
   min-width: 0;
 }
 .provider__selo {
@@ -953,6 +1096,42 @@ p {
   transform: scaleX(var(--p));
 }
 
+/*
+ * Ícone do port (imagem do repositório dele): quadrado com o raio das linhas escolhíveis e a linha fina do
+ * vidro, sem brilho: é imagem real, o neon fica para o que é do Ignite. Sem imagem, a inicial na letra de título.
+ */
+.port-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--e-4);
+  height: var(--e-4);
+  border-radius: var(--r-item);
+  overflow: hidden;
+  background: var(--rebaixo);
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+.port-icone[data-tamanho='ficha'] {
+  width: var(--e-6);
+  height: var(--e-6);
+}
+.port-icone img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.port-icone__inicial {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--t-corpo);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--tinta-2);
+}
+.port-icone[data-tamanho='ficha'] .port-icone__inicial {
+  font-size: var(--t-2);
+}
+
 /* ficha do port escolhido: separada do índice por uma linha, não por outro card */
 .ficha {
   display: flex;
@@ -971,6 +1150,7 @@ p {
   min-width: 0;
 }
 .ficha__titulo {
+  flex: 1; /* o ícone à esquerda, as ferramentas à direita */
   min-width: 0;
 }
 .ficha__nome {
@@ -1217,6 +1397,153 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* aba Gráficos: o perfil global em cima; embaixo, as opções do settings.ini do port (rola) */
+/* a aba inteira rola (perfil, avisos e opções juntos): com a janela baixa, o perfil e o aviso do Clancy
+   não podem deixar a lista com dois dedos de altura */
+.graficos {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-right: var(--e-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--linha-forte) transparent;
+}
+.graficos__auto {
+  align-self: flex-start;
+}
+.graficos__fora {
+  padding-bottom: var(--e-1);
+  text-wrap: pretty;
+}
+.graficos__lista {
+  flex: none;
+  padding-bottom: var(--e-2);
+}
+.graficos__grupo {
+  margin: var(--e-1) 0 0;
+}
+.graficos__mais > summary {
+  min-height: var(--alvo);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.graficos__mais > summary:hover {
+  color: var(--tinta-2);
+}
+.graficos__opcoes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grafico {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+  min-height: var(--alvo);
+  padding: var(--e-meio) 0;
+  border-bottom: 1px solid var(--linha);
+}
+.grafico:last-child {
+  border-bottom: 0;
+}
+.grafico__nome {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--tinta);
+}
+.grafico__chave {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  user-select: text;
+}
+.grafico__valor {
+  flex-shrink: 0;
+  min-width: 11rem;
+  max-width: 16rem;
+}
+/* onde a opção fica guardada (o launcher do port), embaixo da chave */
+.grafico__origem {
+  display: block;
+}
+/* opção do launcher do port: o valor que o jogo vai usar, e onde se muda, sem controle */
+.grafico__fixo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  padding-right: var(--e-2);
+}
+/* opção off/on: estado, interruptor e, fora do padrão, o "Padrão" à esquerda */
+.grafico__interruptor {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--e-1);
+  max-width: none;
+}
+.grafico__estado {
+  min-width: 6.5rem;
+  text-align: right;
+}
+.grafico__padrao {
+  font-size: var(--t-rotulo);
+}
+.interruptor {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  border: 1.5px solid var(--linha-forte);
+  border-radius: 999px;
+  background: var(--rebaixo);
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.interruptor__bola {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--tinta-3);
+  transform: translateY(-50%);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+.interruptor[aria-checked='true'] {
+  background: var(--gv-pink);
+  border-color: var(--gv-pink);
+}
+.interruptor[aria-checked='true'] .interruptor__bola {
+  background: var(--tinta);
+  transform: translate(20px, -50%);
+}
+/* padrão do port: nem ligado nem desligado, apagado */
+.interruptor[data-padrao] {
+  border-style: dashed;
+  opacity: 0.7;
+}
+.interruptor:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.interruptor:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .interruptor,
+  .interruptor__bola {
+    transition: none;
+  }
+}
+
 .versoes__vazio {
   display: inline-flex;
   align-items: center;

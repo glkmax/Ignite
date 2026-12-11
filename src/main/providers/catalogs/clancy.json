@@ -1,0 +1,1518 @@
+{
+  "source": "ka1qux/clancy-larp/crates/clancy-game/src/settings.rs",
+  "commit": "4daf60b7a055ac4ca6aa3a57e5bd714c4a9b48e2",
+  "options": [
+    {
+      "key": "language",
+      "section": "picture",
+      "label": "Language",
+      "about": "Display language for the menu, performance overlay and advisor. Takes effect immediately.",
+      "values": [
+        "en",
+        "de",
+        "fr",
+        "pl",
+        "tr",
+        "zh-CN",
+        "zh-TW",
+        "es",
+        "pt-BR",
+        "ru",
+        "it"
+      ]
+    },
+    {
+      "key": "resolution",
+      "section": "picture",
+      "label": "Resolution",
+      "about": "Output size the title renders at: its window, its back buffers and the targets sized from the output (the render size is a part of it).",
+      "values": [
+        "3840x2160",
+        "2560x1440",
+        "1920x1080",
+        "1664x936",
+        "1600x900",
+        "1280x720",
+        "5120x2160",
+        "3840x1600",
+        "3440x1440",
+        "2560x1080",
+        "5120x1440",
+        "3840x1080"
+      ]
+    },
+    {
+      "key": "frame_rate",
+      "section": "picture",
+      "label": "Frame-rate cap",
+      "about": "Frames a second the title aims for: the frame interval it asks for and the least step of its game clock.",
+      "values": [
+        "30",
+        "40",
+        "60",
+        "120",
+        "240"
+      ]
+    },
+    {
+      "key": "upscaler",
+      "section": "picture",
+      "label": "Upscaler",
+      "about": "What upscales the picture: NVIDIA DLSS, AMD FSR (FSR 4 on the AMD cards that have it, else FSR 3.1) or DittoSR (its folder dittosr beside clancy.exe, or CLANCY_DITTOSR_PATH), in place of the title's own, which renders at two thirds of the output size (off).",
+      "values": [
+        "off",
+        "dlss",
+        "fsr",
+        "dittosr"
+      ]
+    },
+    {
+      "key": "upscaler_mode",
+      "section": "picture",
+      "label": "Upscaler mode",
+      "about": "Render size while DLSS, FSR or DittoSR upscales, each side as a part of the output's: native 1 (anti-aliasing alone), ultra quality 0.77, quality 0.667, balanced 0.58, performance 0.5, ultra performance 0.333, to the nearest multiple of 16 pixels.",
+      "values": [
+        "native",
+        "ultra quality",
+        "quality",
+        "balanced",
+        "performance",
+        "ultra performance"
+      ]
+    },
+    {
+      "key": "upscaler_sharpening",
+      "section": "picture",
+      "label": "Upscaler sharpening",
+      "about": "Sharpening of the upscaled picture: FSR's own under FSR, NVIDIA Image Scaling's under DLSS, none with the title's own upscaler. DittoSR sharpens by its own dittosr.ini (sharpness). The title's own sharpening never runs with an upscaler.",
+      "values": [
+        "off",
+        "0.1",
+        "0.2",
+        "0.3",
+        "0.4",
+        "0.5",
+        "0.6",
+        "0.7",
+        "0.8",
+        "0.9",
+        "1"
+      ]
+    },
+    {
+      "key": "hud_placement",
+      "section": "picture",
+      "label": "HUD placement",
+      "about": "Experimental radar placement on native ultrawide output.",
+      "values": [
+        "centered",
+        "screen edges"
+      ]
+    },
+    {
+      "key": "hud_scale",
+      "section": "picture",
+      "label": "HUD scale",
+      "about": "Experimental radar size, anchored at the bottom left.",
+      "values": [
+        "50%",
+        "75%",
+        "100%",
+        "125%",
+        "150%"
+      ]
+    },
+    {
+      "key": "exposure",
+      "section": "picture",
+      "label": "Exposure (EV)",
+      "about": "Live brightness offset in EV for the finished picture (-2.0 to +2.0 EV). Works immediately without restarting.",
+      "values": [
+        "-2.0",
+        "-1.5",
+        "-1.0",
+        "-0.75",
+        "-0.5",
+        "-0.25",
+        "0.0",
+        "+0.25",
+        "+0.5",
+        "+0.75",
+        "+1.0",
+        "+1.5",
+        "+2.0"
+      ]
+    },
+    {
+      "key": "borderless",
+      "section": "picture",
+      "label": "Borderless fullscreen",
+      "about": "The window as a borderless one over its whole monitor (on), or a window with its frame (off). Alt+Enter switches too.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "hdr",
+      "section": "picture",
+      "label": "HDR10 output",
+      "about": "The picture as HDR10 on a display Windows has in HDR mode; the title then makes its own HDR picture. Off is the SDR picture.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "hdr_paper_white",
+      "section": "picture",
+      "label": "HDR paper white (nits)",
+      "about": "How bright the SDR parts (the HUD and the menus) are on an HDR10 output. Works immediately without restarting.",
+      "values": [
+        "80",
+        "100",
+        "120",
+        "150",
+        "203",
+        "250",
+        "300",
+        "400",
+        "500"
+      ]
+    },
+    {
+      "key": "hdr_peak_nits",
+      "section": "picture",
+      "label": "HDR peak brightness (nits)",
+      "about": "The display's peak brightness as the title is told it, which its HDR tone mapping aims at. Default is what the display reports.",
+      "values": [
+        "400",
+        "600",
+        "800",
+        "1000",
+        "1500",
+        "2000",
+        "4000"
+      ]
+    },
+    {
+      "key": "frame_generation",
+      "section": "picture",
+      "label": "Frame generation",
+      "about": "Pictures generated between the title's frames: one to five to each (2x to 6x; FSR and DittoSR make one). Needs DLSS, FSR or DittoSR upscaling.",
+      "values": [
+        "off",
+        "2x",
+        "3x",
+        "4x",
+        "5x",
+        "6x"
+      ]
+    },
+    {
+      "key": "frame_generator",
+      "section": "picture",
+      "label": "Frame generator",
+      "about": "What generates the pictures between the title's frames: NVIDIA DLSS frame generation, AMD FSR's, MVFG, the layer's own (any card, up to 6x), or DittoSR's (its ini's frame_gen=1). Each works with each upscaler.",
+      "values": [
+        "dlss",
+        "fsr",
+        "mvfg",
+        "ditto"
+      ]
+    },
+    {
+      "key": "reflex",
+      "section": "picture",
+      "label": "NVIDIA Reflex",
+      "about": "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. Boost also holds the card at its highest clock. NVIDIA cards.",
+      "values": [
+        "off",
+        "on",
+        "boost"
+      ]
+    },
+    {
+      "key": "antilag2",
+      "section": "picture",
+      "label": "AMD Anti-Lag 2",
+      "about": "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. AMD cards. Off by itself while frame generation runs.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "texture_detail",
+      "section": "picture",
+      "label": "Texture detail",
+      "about": "Streamed textures one or two levels coarser than the title asks for, at every distance: each level down takes about three quarters off the nearest textures' memory on the card. For a card whose memory fills (the VRAM row of the panel, F9).",
+      "values": [
+        "full",
+        "1 level down",
+        "2 levels down"
+      ]
+    },
+    {
+      "key": "nvapi_cvv",
+      "section": "picture",
+      "label": "NVAPI CPU-Visible VRAM (CVV)",
+      "about": "Opt-in NVIDIA NVAPI CPU-visible VRAM for NVIDIA GPUs with Resizable BAR / expanded BAR1 (> 256 MiB) when D3D12 GPU_UPLOAD is unavailable (e.g. RTX 20 Turing or Windows 10 / pre-24H2 RTX 30/40/50). Off by default; takes effect on next start.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "first_person",
+      "section": "picture",
+      "label": "First-person view",
+      "about": "The view from the character's eyes, on foot and driving (the title has it, no control of its reaches it). F7 switches it too. Game build 1.0.2.1 only.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "fov_third_on_foot",
+      "section": "picture",
+      "label": "FOV: third person, on foot",
+      "about": "Width of the view behind the character on foot, in horizontal degrees at 16:9. Default is the title's own. Game build 1.0.2.1 only. The number is exact for the title's normal view; where its camera is wider or tighter, so is yours.",
+      "values": [
+        "80",
+        "85",
+        "90",
+        "95",
+        "100",
+        "105",
+        "110",
+        "115",
+        "120"
+      ]
+    },
+    {
+      "key": "fov_third_vehicle",
+      "section": "picture",
+      "label": "FOV: third person, vehicle",
+      "about": "Width of the view behind a vehicle you are in, in horizontal degrees at 16:9. Default is the title's own. Game build 1.0.2.1 only. The number is exact for the title's normal view; where its camera is wider or tighter, so is yours.",
+      "values": [
+        "80",
+        "85",
+        "90",
+        "95",
+        "100",
+        "105",
+        "110",
+        "115",
+        "120"
+      ]
+    },
+    {
+      "key": "fov_first_on_foot",
+      "section": "picture",
+      "label": "FOV: first person, on foot",
+      "about": "Width of the first-person view on foot, in horizontal degrees at 16:9. Default is the title's own. Game build 1.0.2.1 only. The number is exact for the title's normal view; where its camera is wider or tighter, so is yours.",
+      "values": [
+        "80",
+        "85",
+        "90",
+        "95",
+        "100",
+        "105",
+        "110",
+        "115",
+        "120"
+      ]
+    },
+    {
+      "key": "fov_first_vehicle",
+      "section": "picture",
+      "label": "FOV: first person, vehicle",
+      "about": "Width of the first-person view in a vehicle, in horizontal degrees at 16:9. Default is the title's own. Game build 1.0.2.1 only. The number is exact for the title's normal view; where its camera is wider or tighter, so is yours.",
+      "values": [
+        "80",
+        "85",
+        "90",
+        "95",
+        "100",
+        "105",
+        "110",
+        "115",
+        "120"
+      ]
+    },
+    {
+      "key": "weather_fix",
+      "section": "picture",
+      "label": "Weather fix",
+      "about": "Experimental: puts right the title's stuck weather: expired weather holds, weather locks that scripts leave behind, and the season of the story chapter reached. Weather still changes slowly, by the title's own schedule. Game build 1.0.2.1 only.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "vsync",
+      "section": "picture",
+      "label": "V-Sync",
+      "about": "Each frame waits for the screen's refresh: no tearing, a little more input delay. Off: frames go to the screen as soon as they are made, the better choice with G-SYNC or FreeSync (with a frame-rate cap a little under the screen's rate).",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "vignette",
+      "section": "picture",
+      "label": "Vignette",
+      "about": "The darkened corners and edges of the picture, also when aiming or moving fast. Off removes them. Game build 1.0.2.1 only.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "film_grain",
+      "section": "picture",
+      "label": "Film grain",
+      "about": "Experimental: the noise the title lays over the picture. Off removes it. Not yet confirmed in game. Game build 1.0.2.1 only.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "lens_flares",
+      "section": "picture",
+      "label": "Lens flares",
+      "about": "Experimental: the flares bright lights and the sun leave on the lens. Off removes them. Not yet confirmed in game. Game build 1.0.2.1 only.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "scaling_mode",
+      "section": "picture",
+      "label": "Render scale (title's)",
+      "about": "The title's own render size as a part of the output size; while DLSS or FSR upscales its size is used instead.",
+      "values": [
+        "1/1",
+        "1/2",
+        "2/3",
+        "3/4",
+        "4/5",
+        "5/6",
+        "7/8",
+        "9/10",
+        "11/12",
+        "14/15",
+        "29/30"
+      ]
+    },
+    {
+      "key": "taa",
+      "section": "picture",
+      "label": "Temporal anti-aliasing",
+      "about": "The title's temporal anti-aliasing: 0 turns it off, above 0 on. Under DLSS, FSR and DittoSR the title already runs its FidelityFX path instead of its own TAA2 pass, so leave it at default (the title's own value).",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "key": "motion_blur",
+      "section": "picture",
+      "label": "Motion blur",
+      "about": "The title's motion blur.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "motion_blur_limit",
+      "section": "picture",
+      "label": "Motion blur limit",
+      "about": "Longest blur, the limit of the motion blur's length (the title's default is 16).",
+      "values": [
+        "4",
+        "8",
+        "12",
+        "16",
+        "24",
+        "32"
+      ]
+    },
+    {
+      "key": "motion_blur_scale",
+      "section": "picture",
+      "label": "Motion blur scale",
+      "about": "Strength of the motion blur, a factor on its length (the title's default is 1).",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2"
+      ]
+    },
+    {
+      "key": "gamma",
+      "section": "picture",
+      "label": "Gamma",
+      "about": "The picture's gamma: 2.40 by default, the standard for SDR (the title's step 15; each step 0.0533).",
+      "values": [
+        "1.60",
+        "1.65",
+        "1.71",
+        "1.76",
+        "1.81",
+        "1.87",
+        "1.92",
+        "1.97",
+        "2.03",
+        "2.08",
+        "2.13",
+        "2.19",
+        "2.24",
+        "2.29",
+        "2.35",
+        "2.40",
+        "2.45",
+        "2.51",
+        "2.56",
+        "2.61",
+        "2.67",
+        "2.72",
+        "2.77",
+        "2.83",
+        "2.88",
+        "2.93",
+        "2.99",
+        "3.04",
+        "3.09",
+        "3.15",
+        "3.20"
+      ]
+    },
+    {
+      "key": "sync_interval",
+      "section": "picture",
+      "label": "Sync interval",
+      "about": "Display refreshes a frame; it sets the frame rate only while the frame-rate cap is 0.",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ]
+    },
+    {
+      "key": "desired_fps",
+      "section": "untested",
+      "label": "Desired frame rate",
+      "about": "A frame rate the title keeps beside the cap; no reader of it was found.",
+      "values": [
+        "30",
+        "40",
+        "60"
+      ]
+    },
+    {
+      "key": "directional_shadow_quality",
+      "section": "untested",
+      "label": "Sun shadow quality",
+      "about": "Quality of the sun's shadows.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "global_illumination_quality",
+      "section": "untested",
+      "label": "Global illumination quality",
+      "about": "Quality of the global illumination.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "graphics_quality_preset",
+      "section": "untested",
+      "label": "Graphics quality preset",
+      "about": "The title's graphics preset number; no reader of it was found.",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "key": "lighting_quality",
+      "section": "untested",
+      "label": "Lighting quality",
+      "about": "Quality of the lighting.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "local_shadow_quality",
+      "section": "untested",
+      "label": "Local shadow quality",
+      "about": "Quality of the shadows of local lights.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "mirror_quality",
+      "section": "untested",
+      "label": "Mirror quality",
+      "about": "Quality of mirror reflections.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "particle_quality",
+      "section": "untested",
+      "label": "Particle quality",
+      "about": "Quality of particles.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "reflection_quality",
+      "section": "untested",
+      "label": "Reflection quality",
+      "about": "Quality of reflections.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "subsurface_scatter_quality",
+      "section": "untested",
+      "label": "Subsurface scattering",
+      "about": "Quality of subsurface scattering (skin and the like).",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "tessellation",
+      "section": "untested",
+      "label": "Tessellation",
+      "about": "Tessellation level.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "texture_quality",
+      "section": "untested",
+      "label": "Texture quality",
+      "about": "Texture quality; no reader of it was found.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "volumetrics_quality",
+      "section": "untested",
+      "label": "Volumetrics quality",
+      "about": "Quality of volumetric effects (fog, light shafts).",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "water_quality",
+      "section": "untested",
+      "label": "Water quality",
+      "about": "Quality of water.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "async_compute_enabled",
+      "section": "untested",
+      "label": "Asynchronous compute",
+      "about": "Lets the title run work on its asynchronous compute queue.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "alpha_transmission",
+      "section": "untested",
+      "label": "Light through thin surfaces",
+      "about": "Quality of light through thin surfaces (leaves, cloth).",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "bvh_quality",
+      "section": "untested",
+      "label": "Ray-tracing structure quality",
+      "about": "Quality of the ray-tracing structures.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "damage_models_enabled",
+      "section": "untested",
+      "label": "Damage models",
+      "about": "Damage models of vehicles and objects.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "decal_quality",
+      "section": "untested",
+      "label": "Decal quality",
+      "about": "Quality of decals.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "decoration_texture_shift",
+      "section": "untested",
+      "label": "Decoration texture shift",
+      "about": "Resolution of decoration textures, as a power-of-two shift down.",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "key": "deepsurface_quality",
+      "section": "untested",
+      "label": "Deep surface quality",
+      "about": "Quality of deep surfaces (snow, mud, sand that deforms).",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "directional_screen_space_shadow_quality",
+      "section": "untested",
+      "label": "Sun screen-space shadows",
+      "about": "Quality of the sun's screen-space shadows.",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "key": "fur_display_quality",
+      "section": "untested",
+      "label": "Fur display quality",
+      "about": "Quality of fur.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "grass_lod",
+      "section": "untested",
+      "label": "Grass detail distance",
+      "about": "Distance scale of grass detail.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "hair_gpu_memory_budget",
+      "section": "untested",
+      "label": "Hair memory budget",
+      "about": "Memory budget of hair on the card.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "hair_simulation_quality",
+      "section": "untested",
+      "label": "Hair simulation quality",
+      "about": "Quality of the hair simulation.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "object_detail_distance",
+      "section": "untested",
+      "label": "Object detail distance",
+      "about": "Distance scale of object detail.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_distance_all",
+      "section": "untested",
+      "label": "Texture distance, all",
+      "about": "Texture detail distance scale, all textures.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_distance_high_mat",
+      "section": "untested",
+      "label": "Texture distance, high mat.",
+      "about": "Texture detail distance scale, high-detail materials.",
+      "values": [
+        "0.0625",
+        "0.125",
+        "0.1875",
+        "0.25",
+        "0.375",
+        "0.5",
+        "1"
+      ]
+    },
+    {
+      "key": "texture_distance_medium_mat",
+      "section": "untested",
+      "label": "Texture distance, medium mat.",
+      "about": "Texture detail distance scale, medium-detail materials.",
+      "values": [
+        "0.125",
+        "0.25",
+        "0.375",
+        "0.5",
+        "0.75",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "key": "texture_distance_low_mat",
+      "section": "untested",
+      "label": "Texture distance, low mat.",
+      "about": "Texture detail distance scale, low-detail materials.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_distance_buildings",
+      "section": "untested",
+      "label": "Texture distance, buildings",
+      "about": "Texture detail distance scale, buildings.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_distance_objects",
+      "section": "untested",
+      "label": "Texture distance, objects",
+      "about": "Texture detail distance scale, objects.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_distance_hd_models",
+      "section": "untested",
+      "label": "Texture distance, HD models",
+      "about": "Texture detail distance scale, high-detail models.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_distance_lone_hd",
+      "section": "untested",
+      "label": "Texture distance, lone HD",
+      "about": "Texture detail distance scale, high-detail models without a parent.",
+      "values": [
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.5",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_distance_distant",
+      "section": "untested",
+      "label": "Texture distance, distant",
+      "about": "Texture detail distance scale, distant models.",
+      "values": [
+        "0.5",
+        "1",
+        "1.5",
+        "2",
+        "3",
+        "4",
+        "8"
+      ]
+    },
+    {
+      "key": "texture_distance_far_1",
+      "section": "untested",
+      "label": "Texture distance, far 1",
+      "about": "Texture detail distance scale, far models, level 1.",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "6",
+        "8",
+        "16"
+      ]
+    },
+    {
+      "key": "texture_distance_far_2",
+      "section": "untested",
+      "label": "Texture distance, far 2",
+      "about": "Texture detail distance scale, far models, level 2.",
+      "values": [
+        "2",
+        "4",
+        "6",
+        "8",
+        "12",
+        "16",
+        "32"
+      ]
+    },
+    {
+      "key": "texture_distance_far_3",
+      "section": "untested",
+      "label": "Texture distance, far 3",
+      "about": "Texture detail distance scale, far models, level 3.",
+      "values": [
+        "4",
+        "8",
+        "12",
+        "16",
+        "24",
+        "32",
+        "64"
+      ]
+    },
+    {
+      "key": "texture_distance_far_4",
+      "section": "untested",
+      "label": "Texture distance, far 4",
+      "about": "Texture detail distance scale, far models, level 4.",
+      "values": [
+        "8",
+        "16",
+        "24",
+        "32",
+        "48",
+        "64",
+        "128"
+      ]
+    },
+    {
+      "key": "small_cull_threshold",
+      "section": "untested",
+      "label": "Small object cull size",
+      "about": "Size under which small objects are not drawn.",
+      "values": [
+        "0",
+        "0.5",
+        "1",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "key": "texture_upgrades_a_frame",
+      "section": "untested",
+      "label": "Texture upgrades a frame",
+      "about": "Texture detail upgrades the streamer makes a frame at most.",
+      "values": [
+        "1",
+        "2",
+        "5",
+        "10",
+        "20",
+        "40"
+      ]
+    },
+    {
+      "key": "texture_streaming_quality",
+      "section": "untested",
+      "label": "Texture streaming quality",
+      "about": "Quality of texture streaming.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "lens_flares_screen_res_div_exponent",
+      "section": "untested",
+      "label": "Lens flare resolution shift",
+      "about": "Resolution of lens flares, as a power-of-two division of the screen.",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ]
+    },
+    {
+      "key": "people_texture_limit",
+      "section": "untested",
+      "label": "People texture limit",
+      "about": "Highest texture quality of people.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "people_props_texture_limit",
+      "section": "untested",
+      "label": "People props texture limit",
+      "about": "Highest texture quality of people's props.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "pom_quality",
+      "section": "untested",
+      "label": "Parallax occlusion quality",
+      "about": "Quality of parallax occlusion mapping.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "rt_directional_shadows",
+      "section": "untested",
+      "label": "Ray-traced sun shadows",
+      "about": "Ray-traced shadows of the sun.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "rt_local_shadows",
+      "section": "untested",
+      "label": "Ray-traced local shadows",
+      "about": "Ray-traced shadows of local lights.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "rt_lod_light_shadows",
+      "section": "untested",
+      "label": "Ray-traced distant lights",
+      "about": "Ray-traced shadows of distant lights.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "rt_dynamic_shadows",
+      "section": "untested",
+      "label": "Ray-traced moving shadows",
+      "about": "Ray-traced shadows of moving objects.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "shadow_alpha_shadow_quality",
+      "section": "untested",
+      "label": "See-through shadow quality",
+      "about": "Quality of shadows of see-through surfaces.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "shadow_alpha_tinted_shadows",
+      "section": "untested",
+      "label": "Tinted see-through shadows",
+      "about": "Tinted shadows of see-through surfaces.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "shadow_grass_shadows",
+      "section": "untested",
+      "label": "Grass shadows",
+      "about": "Quality of grass shadows.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "shadow_long_shadows",
+      "section": "untested",
+      "label": "Long shadows",
+      "about": "Long shadows.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "shadow_particle_shadows",
+      "section": "untested",
+      "label": "Particle shadows",
+      "about": "Shadows of particles.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "shadow_soft_shadows",
+      "section": "untested",
+      "label": "Soft shadows",
+      "about": "Soft shadows.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "sharpen_intensity",
+      "section": "untested",
+      "label": "Sharpening strength (adv.)",
+      "about": "A second sharpening strength, of the advanced part; no reader of it was found.",
+      "values": [
+        "0",
+        "0.25",
+        "0.5",
+        "0.75",
+        "1",
+        "1.25",
+        "1.5",
+        "2"
+      ]
+    },
+    {
+      "key": "ssro_sample_count",
+      "section": "untested",
+      "label": "Screen-space samples",
+      "about": "Samples of the screen-space reflection and occlusion.",
+      "values": [
+        "1",
+        "2",
+        "4",
+        "8"
+      ]
+    },
+    {
+      "key": "transfer_queues_enabled",
+      "section": "untested",
+      "label": "Transfer queues",
+      "about": "Lets the title use its transfer queues.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "tree_quality",
+      "section": "untested",
+      "label": "Tree quality",
+      "about": "Quality of trees.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "tree_tessellation_enabled",
+      "section": "untested",
+      "label": "Tree tessellation",
+      "about": "Tessellation of trees.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "imposter_quality",
+      "section": "untested",
+      "label": "Imposter quality",
+      "about": "Quality of imposters (flat stand-ins for distant objects).",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "vehicle_lod_bias",
+      "section": "untested",
+      "label": "Vehicle detail bias",
+      "about": "Detail bias of vehicles.",
+      "values": [
+        "-1",
+        "-0.5",
+        "0",
+        "0.5",
+        "1"
+      ]
+    },
+    {
+      "key": "vehicle_texture_limit",
+      "section": "untested",
+      "label": "Vehicle texture limit",
+      "about": "Highest texture quality of vehicles.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "vehicle_hd_count",
+      "section": "untested",
+      "label": "High-detail vehicles",
+      "about": "Vehicles in high detail at once.",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "6",
+        "8"
+      ]
+    },
+    {
+      "key": "volumetrics_lighting_quality",
+      "section": "untested",
+      "label": "Volumetric lighting quality",
+      "about": "Quality of the lighting of volumetric effects.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "volumetrics_raymarch_resolution_unclamped",
+      "section": "untested",
+      "label": "Volumetric full resolution",
+      "about": "Ray marching of volumetric effects at an unclamped resolution.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "water_lighting_quality",
+      "section": "untested",
+      "label": "Water lighting quality",
+      "about": "Quality of the lighting of water.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "water_reflection_res_x",
+      "section": "untested",
+      "label": "Water reflection width",
+      "about": "Width of the water reflection.",
+      "values": [
+        "256",
+        "512",
+        "1024",
+        "2048"
+      ]
+    },
+    {
+      "key": "water_reflection_res_y",
+      "section": "untested",
+      "label": "Water reflection height",
+      "about": "Height of the water reflection.",
+      "values": [
+        "128",
+        "256",
+        "512",
+        "1024"
+      ]
+    },
+    {
+      "key": "water_reflection_ssr",
+      "section": "untested",
+      "label": "Water screen-space reflection",
+      "about": "Screen-space reflections on water.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "water_simulation_quality",
+      "section": "untested",
+      "label": "Water simulation quality",
+      "about": "Quality of the water simulation.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "water_surface_wave_sim_quality",
+      "section": "untested",
+      "label": "Water wave simulation",
+      "about": "Quality of the water surface wave simulation.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "water_tessellation_quality",
+      "section": "untested",
+      "label": "Water tessellation",
+      "about": "Tessellation of water.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "weapon_texture_limit",
+      "section": "untested",
+      "label": "Weapon texture limit",
+      "about": "Highest texture quality of weapons.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "world_height_shadow_quality",
+      "section": "untested",
+      "label": "Height-map shadow quality",
+      "about": "Quality of the world height-map shadows.",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "key": "map_msaa",
+      "section": "untested",
+      "label": "Map multisampling",
+      "about": "Multisampling of the map.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "vrs_enabled",
+      "section": "untested",
+      "label": "Variable-rate shading",
+      "about": "Variable-rate shading.",
+      "values": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "timecycle_quality",
+      "section": "untested",
+      "label": "Time-of-day quality",
+      "about": "Quality of the time-of-day effects.",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "ultra"
+      ]
+    },
+    {
+      "key": "texture_level_bias",
+      "section": "untested",
+      "label": "Texture level bias",
+      "about": "Texture level bias added by hand (below 0 sharper, above 0 blurrier).",
+      "values": [
+        "-2",
+        "-1",
+        "-0.5",
+        "0",
+        "0.5",
+        "1"
+      ]
+    }
+  ]
+}

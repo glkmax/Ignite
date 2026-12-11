@@ -32,7 +32,8 @@ a interface é vidro roxo-profundo por cima, com o contorno rosa da borda do log
 janela de 1024×600 a 1920×1080, que quer saber em 5 segundos quanto falta e o que clicar.
 
 - **Material:** vidro roxo (`--vidro`, blur 14px) só no painel de comando; véu roxo (nunca preto) sobre o céu.
-- **Luz:** o céu do wallpaper é a luz. Glow rosa só no CTA e no traço de progresso; sombra só na gaveta.
+- **Luz:** o céu do wallpaper é a luz. Glow rosa só no CTA e no traço de progresso; sombra só no que flutua
+  por cima de tudo: a gaveta e a lista aberta do select.
 - **Ação:** o gradiente rosa → laranja do "VI" (`--acao-gradiente`), só no CTA e no progresso.
 - **Voz:** GTA Art Deco (400 e 500) em tudo. Títulos, botões e rótulos em maiúsculas com tracking aberto;
   texto corrido em caixa normal.
@@ -75,6 +76,20 @@ Tema: **só escuro, por decisão.** O céu é o palco; tema claro apagaria o wal
 - **Botão texto (`.botao-texto`):** 44px, maiúsculo 13px, sublinhado rosa no hover. Destrutivo pede
   segundo clique (`data-perigo`), sem modal.
 - **Botão contorno (`.botao`) e campo (`.campo`):** pílula de 44px, borda rosa 1,5px; hover com rosa 15%.
+- **Select (`select.campo`):** fechado é o campo pílula, hover como o do botão, com o chevron da lucide
+  (traço 2, tinta-3) no lugar da seta do Windows; aberto, o chevron gira e fica rosa. A lista aberta é do
+  launcher (`appearance: base-select`), não a do sistema, mas o select continua nativo (teclado, digitar
+  para achar, leitor de tela). Lista: `--superficie`, borda rosa 1,5px, raio `--r-painel`, `--sombra-flutuante`
+  (é a exceção à regra de nunca juntar borda e sombra: flutua por cima do vidro e da gaveta, como a gaveta),
+  opções de 44px com raio `--r-item`, hover rosa 15%. A escolhida leva o **ponto da versão escolhida** da linha
+  do tempo (rosa com miolo dourado): escolher é o mesmo gesto nos dois lugares. O valor que deixa outro decidir
+  ("Padrão do port", "Automático") vai em cima, separado por `<hr>`, marcado com `data-padrao`, e fica em
+  tinta-3 quando é o escolhido (lê como "não mexi"). Abre e fecha em 150ms (opacidade + 4px). Esc com a lista
+  aberta fecha só a lista, nunca a gaveta por trás (`inOpenSelect`).
+- **Interruptor (`.interruptor`):** 44×24, `role="switch"`, ligado em rosa cheio. Só para opção que o port aceita
+  exatamente `off`/`on`; com um terceiro valor ("boost") continua select. Três estados como no arquivo:
+  ligado, desligado e padrão do port (tracejado e apagado, porque o launcher não sabe qual é); fora do padrão,
+  "Padrão" ao lado devolve a escolha ao port.
 - **Painel de comando (`.comando`):** vidro, borda rosa 1px, raio 14px. Único painel da tela.
 - **Instrumento:** rótulo + valor 16px tabular. Quatro lado a lado: velocidade, restante, baixado, conexões.
 - **Progresso (`ProgressTimeline`):** pílula de 10px; o gradiente fica parado e é revelado por `clip-path`
@@ -84,6 +99,12 @@ Tema: **só escuro, por decisão.** O céu é o palco; tema claro apagaria o wal
 - **Linha de port (`.provider`):** rádio nativo estilizado, nome maiúsculo + linha de situação
   (instalada em verde-água, versão nova em dourado, erro em `--erro`). Escolhida = a dupla borda do logo
   (contorno rosa-choque + listra laranja no topo), raio `--r-item` 10px. Barra fina de gradiente durante o download.
+  Rádio, ícone do port (32px) e nome a 8px um do outro; sem espaço, o selo desce para baixo do nome (o nome não
+  é cortado por ele).
+- **Ícone do port (`.port-icone`):** imagem real do repositório de cada port (o avatar do dono no GitHub, ou o
+  arquivo que o `icon` do providers.json aponta). Quadrado com raio `--r-item`, fundo `--rebaixo` e a linha fina
+  do vidro por dentro, sem brilho: o neon é do Ignite, não da imagem dos outros. 32px na linha, 48px na ficha (à
+  esquerda do título). Sem imagem (sem rede, servidor fora do GitHub): a inicial na letra de título, `--tinta-2`.
 - **Busca (`.busca`):** campo pílula de 44px com ícone de lupa e a tecla `/` à direita; `/` ou Ctrl+F focam,
   Esc limpa. Sem acento e sem diferenciar maiúsculas; procura em nome, descrição, repositório e id.
 - **Filtros (`.filtro`):** três pílulas de 44px (Todos · Instalados · Atualizar) com a contagem; a contagem de
@@ -98,7 +119,7 @@ Tema: **só escuro, por decisão.** O céu é o palco; tema claro apagaria o wal
   sublinhado rosa (abre no navegador, só https). Código em **mono do sistema** (a GTA Art Deco não serve para
   código; é a única outra família). Recolhido em 6 linhas com fade; "Mostrar tudo". Release bilíngue mostra a
   parte em português primeiro, com "Original" ao lado.
-- **Abas da ficha (`.aba`):** Versões · Saves, rótulo 13px maiúsculo; a escolhida em tinta com traço de
+- **Abas da ficha (`.aba`):** Versões · Saves · Gráficos (só nos ports com `graphics` no providers.json), rótulo 13px maiúsculo; a escolhida em tinta com traço de
   gradiente embaixo. As duas ocupam o mesmo lugar (rolam por dentro); o rodapé com Jogar não muda. A aba
   escolhida vale para todos os ports (quem compara saves continua em Saves ao trocar de port).
 - **Saves (`.saves`):** em cima, os saves de agora (arquivos · tamanho · alterados há X · caminho) com
@@ -106,6 +127,14 @@ Tema: **só escuro, por decisão.** O céu é o palco; tema claro apagaria o wal
   e as cópias guardadas (port, versão em display, quando e por quê). Trazer e Apagar pedem segundo clique;
   os "Trazer" ficam numa coluna só (a linha sem lixeira guarda o lugar dela). Trazer sempre guarda os
   saves de agora numa cópia antes; o launcher também guarda antes de atualizar, voltar versão e remover.
+- **Gráficos (`.graficos`):** em cima, o perfil global (guardar as configurações deste port; aplicar o perfil
+  com a contagem de mudanças; aplicar sozinho ao jogar) e o que ficou de fora e por quê (o port não tem a opção
+  ou não aceita o valor). Embaixo, as opções que o próprio `settings.ini` do port descreve: nome, chave em mono
+  do sistema e o select ou interruptor; as "não testadas" num `<details>`. Sem card: é uma lista. A aba
+  inteira rola (perfil, avisos e opções juntos): com a janela baixa, a lista nunca fica espremida embaixo.
+  Opção que fica no launcher do próprio port (o launcher.ini do Clancy) tem o controle de sempre e, embaixo da
+  chave, em nota, "Fica no launcher do Clancy": trocar aqui troca lá. Sem uso agora (o modo com o upscaler
+  desligado) ou travada (qualidade ultra do Clancy): sem controle, o valor ou "sem uso" à direita.
 - **Ação de versão:** "Atualizar para vX" / "Voltar para vX" em botão contorno no rodapé da ficha; o CTA
   continua sendo Jogar. Nunca atualiza sem clique.
 - **Gaveta (`SettingsDrawer`):** 400px à direita, `--superficie`, borda rosa à esquerda, Esc fecha.
@@ -154,7 +183,8 @@ Só o CTA (e o traço de progresso) usam o gradiente. Todo o resto é tinta, vid
 Fundo: wallpaper oficial em `public/media/bg.mp4` (ida e volta de 20s, keyframe a cada 8 quadros;
 o download usa a ida, o fim do download toca a volta). Capa estática em `bg.jpg`. Logo grande:
 `assets/img/logo-vi.png`; pequeno: `logo-vi-contorno.png` (só pequeno, senão pixeliza).
-Ícones só `lucide-react`, traço 1,75–2. Ícone do app: logo sobre `#340056`.
+Ícones só `lucide-react`, traço 1,75–2. Ícone do app: logo sobre `#340056`. A exceção é o ícone de cada port,
+que é imagem real do repositório dele (ver `.port-icone`).
 
 ### 6.6 Acessibilidade
 Texto sobre o wallpaper sempre em cima do véu ou do vidro; texto do CTA `#340056` (nunca branco pequeno

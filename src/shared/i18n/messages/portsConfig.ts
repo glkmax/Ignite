@@ -30,6 +30,9 @@ export const en = {
     savesWithName: (name: string) => `"${name}" must be the name of a folder next to the saves folder (no slashes)`,
     savesInsidePort:
       'must be a folder inside the port ("{port}/data/saves") or the port\'s own folder in AppData, at least two levels down ("{localappdata}/my-port/saves")',
+    iconFile: 'must be the path of an image in the repository (.png, .jpg, .webp, .gif or .ico), like "launcher/icons/icon.png"',
+    graphicsFile:
+      'must be an .ini file inside the port ("{port}/data/7952987A/settings.ini") or in the port\'s own folder in AppData ("{localappdata}/my-port/data/settings.ini")',
     idFormat: 'use only lowercase letters, numbers and hyphens (e.g. "provider-1")',
     idRepeated: (id: string) => `"${id}" is used more than once`,
     repoCount: 'use one repository or a list of 1 to 5',
@@ -72,6 +75,8 @@ export const en = {
     unauthorizedOrigin: 'unauthorized origin',
     invalidArg: (what: string) => `invalid ${what}`,
     argCopy: 'copy',
+    argOption: 'option',
+    argValue: 'value',
     invalidLimit: 'invalid limit',
     invalidOption: 'invalid option',
     invalidVersion: 'invalid version',
@@ -121,6 +126,9 @@ export const ptBR: typeof en = {
     savesWithName: (name: string) => `"${name}" precisa ser o nome de uma pasta ao lado da de saves (sem barras)`,
     savesInsidePort:
       'precisa ser uma pasta dentro do port ("{port}/data/saves") ou a pasta do port no AppData, com pelo menos dois níveis ("{localappdata}/meu-port/saves")',
+    iconFile: 'precisa ser o caminho de uma imagem no repositório (.png, .jpg, .webp, .gif ou .ico), como "launcher/icons/icon.png"',
+    graphicsFile:
+      'precisa ser um arquivo .ini dentro do port ("{port}/data/7952987A/settings.ini") ou na pasta do port no AppData ("{localappdata}/meu-port/data/settings.ini")',
     idFormat: 'use só letras minúsculas, números e hífen (ex.: "provider-1")',
     idRepeated: (id: string) => `"${id}" repetido`,
     repoCount: 'use um repositório ou uma lista de 1 a 5',
@@ -160,6 +168,8 @@ export const ptBR: typeof en = {
     unauthorizedOrigin: 'origem não autorizada',
     invalidArg: (what: string) => `${what} inválido`,
     argCopy: 'cópia',
+    argOption: 'opção',
+    argValue: 'valor',
     invalidLimit: 'limite inválido',
     invalidOption: 'opção inválida',
     invalidVersion: 'versão inválida',

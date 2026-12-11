@@ -262,6 +262,18 @@ async function boot(): Promise<void> {
     const err = await shell.openPath(providers.saves.folder)
     if (err) throw new Error(err)
   })
+  handle('graphics:overview', (id) => providers.graphicsOverview(str(id, 'provider')))
+  handle('port:icon', (id) => providers.iconOf(str(id, 'provider')))
+  handle('graphics:set', (id, key, value) =>
+    providers.setGraphic(str(id, 'provider'), str(key, t().portsConfig.main.argOption), str(value, t().portsConfig.main.argValue))
+  )
+  handle('graphics:saveProfile', (id) => providers.saveGraphicsProfile(str(id, 'provider')))
+  handle('graphics:applyProfile', (id) => providers.applyGraphicsProfile(str(id, 'provider')))
+  handle('graphics:setAuto', (on) => providers.setGraphicsAuto(on === true))
+  handle('graphics:openFile', async (id) => {
+    const err = await shell.openPath(await providers.graphicsFilePath(str(id, 'provider')))
+    if (err) throw new Error(err)
+  })
   handle('ports:chooseDir', () => askPortsDir())
   handle('ports:openDir', async () => {
     await mkdir(providers.portsDir, { recursive: true })

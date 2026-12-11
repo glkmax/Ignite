@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { expandAction, expandTokens, matchAsset, parseProvidersConfig } from './config'
 import { hasUpdate, latestRelease, mapGithubReleases, pickAsset, visibleReleases } from './releases'
@@ -18,6 +20,22 @@ describe('parseProvidersConfig', () => {
     expect(() => parseProvidersConfig('{ nada')).toThrow(/não é um JSON válido/)
     // caminho com barra simples: a mensagem ensina a corrigir
     expect(() => parseProvidersConfig('{"providers": [{"id": "a", "play": "{port}\\jogar.bat"}]}')).toThrow(/barra dobrada/)
+  })
+  it('settings.ini dos gráficos: dentro do port ou na pasta dele no AppData, terminando em .ini', () => {
+    expect(parseProvidersConfig(ok())[0].graphics).toBeNull()
+    expect(parseProvidersConfig(ok({ graphics: '{port}\\data\\7952987A\\settings.ini' }))[0].graphics).toBe('{port}/data/7952987A/settings.ini')
+    expect(parseProvidersConfig(ok({ graphics: '{localappdata}/victory/data/settings.ini' }))[0].graphics).toBe('{localappdata}/victory/data/settings.ini')
+    for (const bad of ['{game}/settings.ini', '{port}/../settings.ini', '{port}/data/settings.txt', '{appdata}/settings.ini', 'C:/x/settings.ini']) {
+      expect(() => parseProvidersConfig(ok({ graphics: bad })), bad).toThrow(/graphics/)
+    }
+  })
+  it('providers.json: todo port com saves declara o settings.ini ao lado da pasta de saves', () => {
+    const list = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
+    for (const p of list.filter((x) => x.saves)) expect(p.graphics, p.id).toBe(p.saves!.replace(/\/saves$/, '/settings.ini'))
+  })
+  it('providers.json: o Clancy, fora do PortWatch, é a escolha do dev; os outros não', () => {
+    const list = parseProvidersConfig(readFileSync(join(__dirname, '../../../resources/providers/providers.json'), 'utf8'))
+    expect(list.filter((p) => p.devPick).map((p) => p.id)).toEqual(['clancy'])
   })
   it('recusa id repetido', () => {
     const p = { id: 'x', name: 'X', repo: 'a/b', play: 'a.exe' }

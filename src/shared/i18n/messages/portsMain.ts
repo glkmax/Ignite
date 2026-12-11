@@ -17,6 +17,23 @@ export const en = {
   installFirst: (name: string) => `Install ${name} first.`,
   installBeforeRestore: (name: string) => `Install ${name} before bringing in saves.`,
   nothingToBackup: (name: string) => `${name} has no saves to back up yet.`,
+
+  // gráficos
+  noGraphicsFile: (name: string) => `${name} doesn't declare its settings.ini in providers.json.`,
+  graphicsFileOutsidePort: (name: string) => `The settings.ini for ${name} must be inside the port folder or the port's own AppData folder.`,
+  graphicsNotCreated: (name: string) => `${name} hasn't created its settings.ini yet: play it once, then come back.`,
+  graphicsUnknownOption: (name: string, key: string) => `${name} doesn't have the option "${key}".`,
+  graphicsBadValue: (name: string, label: string, value: string) => `${name} doesn't accept "${value}" for ${label}.`,
+  graphicsLauncherRefused: (name: string, label: string, why: 'upscalerOff' | 'frameGenerationOff' | 'qualityUltra' | 'value') =>
+    ({
+      upscalerOff: `${label} needs the upscaler on in ${name}: pick DLSS or FSR first.`,
+      frameGenerationOff: `${label} needs frame generation on in ${name}: turn it on first.`,
+      qualityUltra: `${name}'s ultra quality is on and sets ${label} on every Play: turn it off in ${name}'s launcher to choose.`,
+      value: `${name} doesn't offer that value for ${label}.`
+    })[why],
+  noGraphicsProfile: 'No graphics profile saved yet.',
+  graphicsNothingToSave: (name: string) => `${name}'s settings.ini lists no graphics options.`,
+  graphicsProfileOf: (name: string) => `Graphics profile on ${name}`,
   waitTask: 'Wait for the current task to finish.',
   pickAnotherPort: 'Pick a different port.',
   noSavesToBring: (name: string) => `${name} has no saves to bring in.`,
@@ -72,6 +89,22 @@ export const ptBR: typeof en = {
   installFirst: (name: string) => `Instale ${name} antes.`,
   installBeforeRestore: (name: string) => `Instale ${name} antes de trazer saves.`,
   nothingToBackup: (name: string) => `${name} ainda não tem saves para guardar.`,
+
+  noGraphicsFile: (name: string) => `${name} não declara o settings.ini no providers.json.`,
+  graphicsFileOutsidePort: (name: string) => `O settings.ini de ${name} precisa ficar dentro da pasta do port ou na pasta do port no AppData.`,
+  graphicsNotCreated: (name: string) => `${name} ainda não criou o settings.ini: jogue uma vez e volte aqui.`,
+  graphicsUnknownOption: (name: string, key: string) => `${name} não tem a opção "${key}".`,
+  graphicsBadValue: (name: string, label: string, value: string) => `${name} não aceita "${value}" em ${label}.`,
+  graphicsLauncherRefused: (name: string, label: string, why: 'upscalerOff' | 'frameGenerationOff' | 'qualityUltra' | 'value') =>
+    ({
+      upscalerOff: `${label} precisa do upscaler ligado no ${name}: escolha DLSS ou FSR antes.`,
+      frameGenerationOff: `${label} precisa da geração de quadros ligada no ${name}: ligue antes.`,
+      qualityUltra: `A qualidade ultra do ${name} está ligada e põe ${label} a cada Jogar: desligue no launcher do ${name} para escolher.`,
+      value: `${name} não oferece esse valor em ${label}.`
+    })[why],
+  noGraphicsProfile: 'Ainda não há perfil de gráficos guardado.',
+  graphicsNothingToSave: (name: string) => `O settings.ini de ${name} não lista nenhuma opção de gráficos.`,
+  graphicsProfileOf: (name: string) => `Perfil de gráficos em ${name}`,
   waitTask: 'Espere a tarefa atual terminar.',
   pickAnotherPort: 'Escolha outro port.',
   noSavesToBring: (name: string) => `${name} não tem saves para trazer.`,

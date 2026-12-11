@@ -29,6 +29,8 @@ Want to add one? See [CONTRIBUTING.md](../CONTRIBUTING.md): you can request it i
    minimizes. Each `play` item becomes a button.
 5. **Saves.** With `saves` set, the port gets a Saves tab, and Ignite backs up the saves before every
    update, rollback, removal or import.
+6. **Graphics.** With `graphics` set, the port gets a Graphics tab with the options of its `settings.ini`,
+   and takes part in the global graphics profile (see below).
 
 The ports folder is asked on the first install (default: `ports` next to the launcher).
 
@@ -41,10 +43,13 @@ The ports folder is asked on the first install (default: `ports` next to the lau
 | `description` | no | One or two sentences. Plain text or one per language. |
 | `repo` | yes | `"owner/name"` on GitHub, or the https address of a Gitea/Forgejo repository (`"https://git.example.com/owner/name"`; the releases page link also works). A **list** means fallbacks: `["owner/name", "https://git.example.com/owner/name"]`. The first one is the main repository; the next ones are used, in order, only when the previous one doesn't load or has no version with the port's file. Must be public. Files are only downloaded from the repository's own server. |
 | `gpu` | no | `"nvidia"` or `"amd"`: the provider only shows on PCs with that graphics card (it stays visible if already installed). For testing, set `LAUNCHER_GPU=nvidia` in a dev build. |
+| `devPick` | no | `true`: a "Dev's pick" badge (gold), the recommendation of Ignite's developer, for a port PortWatch doesn't track (there are no fps tests to compare). PortWatch's own "Recommended" badge keeps working beside it. |
+| `icon` | no | Path of an image in the main repository (`.png`, `.jpg`, `.webp`, `.gif` or `.ico`), shown as the port's icon in the list and the port page. Without it, the icon is the avatar of the repository's owner on GitHub. Ignite keeps the image on disk and checks it again every 7 days; a port whose main repository is not on GitHub and has no `icon` shows its initial. |
 | `asset` | no | Release file for a **fresh install**. Wildcards `*` and `?`. Default `"*.zip"`. Accepts .zip, .7z and .tar.gz; any other file (for example a lone `MiniXS.exe`) is copied into the port folder as it is, under its release name. Packages for other systems (`linux`, `macos`, `mac`, `osx` or `darwin` as a separate word in the name) are always skipped unless the pattern asks for them. |
 | `updateAsset` | no | Release file used when the port **is already installed** (for example a smaller `...-UPDATE.zip`). Without it, `asset` is used every time. |
 | `preserve` | no | Files or folders an update never overwrites if they already exist (settings, saves, caches). Example: `["data", "options.ini"]`. |
 | `saves` | no | The folder where the port really keeps its saves. Enables the Saves tab. Either inside the port folder (`"{port}/data/7952987A/saves"`) or, for a port that keeps them in AppData, its own folder there, at least two levels down (`"{localappdata}/victory/data/7952987A/saves"`). Use the folder the port uses on its own, so players find the saves they already have. |
+| `graphics` | no | The port's `settings.ini` (the one the Larp family writes in `data\\<TitleId>\\`, next to the saves folder). Enables the Graphics tab and the global graphics profile. Same roots as `saves`, ending in an `.ini` file: `"{port}/data/7952987A/settings.ini"` or `"{localappdata}/victory/data/7952987A/settings.ini"`. |
 | `savesWith` | no | Folders next to the saves folder that belong to the save and travel with it in backups and imports. Folder names only. Example for MiniXS, which needs `saves\` and `storage\` together: `["storage"]`. If the source of an import doesn't have one of them, the port's own stays as it is. |
 | `setup` | no | Action, or list of actions run in order, after every install and update. Each one must exit with code 0. |
 | `beforePlay` | no | Action, or list, run and **waited for** before every Play (for example to point the port at the game folder). If one fails, the game doesn't start. |
@@ -211,6 +216,62 @@ rem %1 = console model passed in "args"
 - Pointing the port at the game folder: use an `ini` or `json` action.
 - A port with its own launcher: point `play` at its exe (`"{port}/My Launcher.exe"`).
 
+## Graphics: the tab and the global profile
+
+Ignite has no list of graphics options of its own: each port's `settings.ini` says what it has. The
+template the Larp family writes on the first start describes every option in comments, and Ignite reads
+them:
+
+```ini
+[picture]
+
+; Upscaler. What answers the title's upscaler.
+; Values: default, off, dlss, fsr, xess. Takes effect at once.
+upscaler = default
+```
+
+So one port can offer XeSS and another DittoSR, or frame generation up to 4x or up to 6x, and Ignite
+follows each one.
+
+**Clancy** writes its `settings.ini` as bare `key = value` lines (the descriptions live in its exe), so
+Ignite carries Clancy's option table as a catalog: `src/main/providers/catalogs/clancy.json`, made from the
+`SETTINGS` table of `crates/clancy-game/src/settings.rs` in ka1qux/clancy-larp. It is used only for a port
+that plays as Clancy, and only for keys the file has but does not describe; the file's own description wins.
+When Clancy changes its table, run `node scripts/port-graphics.mjs clancy` (it fetches the file with `gh`; or
+pass a local `settings.rs` after the port name) and commit the new JSON.
+
+**VODKA**'s own launcher writes to `settings.ini` only the options that left their default, also as bare
+`key = value` lines. Ignite carries its table too (`catalogs/vodka.json`, from
+`crates/larp-game/src/settings.rs` in skuza-oss/vodka, `node scripts/port-graphics.mjs vodka`) and shows every
+option in it, the missing ones at the port's default. Changing one that is not in the file adds the line at the
+end of its section (`[picture]` or `[untested]`), as VODKA's launcher does. The resolution is left out: VODKA's
+launcher gives it at start, from its own config.
+
+The options Clancy's Play writes from its own `launcher.ini` on every start (language, resolution, frame
+rate, upscaler and its mode and sharpening, frame generation and generator, exposure, texture detail and
+upgrades, first person, V-Sync) show the value the game will use, worked out the way the Play does (XeSS
+frame generation goes by `CLANCY_XESS_FG`, not the file). Changing one in the tab, or applying a profile,
+changes the matching choice in `launcher.ini` (`upscaler = dlss quality`, `frame_generation = xess 2x`...),
+so Series X, Series S and Clancy's own launcher all use it. Frame generation is one list there, as in Clancy's launcher (FSR 2x, MVFG up to 4x, DLSS on NVIDIA with 3x and 4x on RTX 50 only, Intel XeSS with 3x and 4x on Intel cards only); a profile still carries it as generator and factor, so it moves to other ports. One that is not in use (the upscaler mode with
+the upscaler off) has no control; with Clancy's ultra quality on, its quality options are set to ultra on
+every Play and are shown only.
+
+Ignite's Series X / Series S buttons run a port of Clancy's Play (`src/main/providers/clancy.ts`, from
+`apps/clancy-launcher/src/play.rs` of v1.7.5). When Clancy changes its Play, port the new tag's `play.rs` and
+`settings.rs` (DEFAULTS) there.
+
+- **Graphics tab.** Lists the `[picture]` options (and, folded, the `[untested]` ones) with the values the
+  port lists. A change rewrites only that line, keeping every comment, like the port's F10 menu.
+- **Global profile.** "Save as profile" keeps one port's options in Ignite. "Apply profile" puts them on
+  another port: only the options it has, with values it accepts. The rest is listed as left out, with the
+  reason. "Apply the profile to every port before playing" does it on every Play.
+- **Never copied:** the `[layer]` section and anything about this machine (keys with `dir`, `path`,
+  `folder`, `dll`, `device`, the memory budgets, path values), as in the Larp's own settings export.
+- The file appears after the port runs once. An option the file doesn't describe (no `Values:` comment)
+  is left alone.
+- Clancy's Play writes some of these options from its own `launcher.ini`: Ignite applies the profile after
+  that, right before starting the game.
+
 ## Examples
 
 Minimal provider:
@@ -238,6 +299,7 @@ A full one, with fallback repository, separate update package, kept files, saves
   "updateAsset": "larp-*-windows-UPDATE.zip",
   "preserve": ["data", "options.ini", "controls.ini", "cache", "mods"],
   "saves": "{port}/data/7952987A/saves",
+  "graphics": "{port}/data/7952987A/settings.ini",
   "setup": [
     { "run": "{port}/bin/configure.ps1", "args": ["-GameDir", "{game}"] },
     { "run": "{port}/bin/larp.exe", "args": ["nv-profile", "--mb", "2048"], "admin": true, "optional": true, "once": true }

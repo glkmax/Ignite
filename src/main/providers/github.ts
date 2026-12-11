@@ -28,6 +28,19 @@ function assertDownloadUrl(url: string, source: RepoSource): void {
   }
 }
 
+/**
+ * Baixa o ícone de um port (do raw.githubusercontent ou do avatar do dono). Com o GitHub simulado dos testes,
+ * não sai para a rede: o port fica com a inicial.
+ */
+export async function fetchPortIcon(url: string): Promise<{ type: string | null; bytes: Buffer }> {
+  if (!app.isPackaged && process.env.LAUNCHER_GITHUB_API) throw new Error('offline (testes)')
+  if (new URL(url).protocol !== 'https:' || !DOWNLOAD_HOSTS.some((re) => re.test(new URL(url).hostname))) throw new Error(url)
+  const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher' }, signal: AbortSignal.timeout(15000) })
+  // o redirecionamento também tem que ficar no GitHub
+  if (!res.ok || !DOWNLOAD_HOSTS.some((re) => re.test(new URL(res.url || url).hostname))) throw new Error(`${res.status}`)
+  return { type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) }
+}
+
 function releasesUrl(source: RepoSource): string {
   if (source.kind === 'github') return `${apiBase()}/repos/${source.path}/releases?per_page=50`
   return `${source.origin}/api/v1/repos/${source.path}/releases?limit=50`

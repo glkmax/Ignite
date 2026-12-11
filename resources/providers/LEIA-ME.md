@@ -25,10 +25,13 @@ Pode editar com o launcher aberto: ele recarrega sozinho.
 | `description` | não | uma ou duas frases. Texto simples ou um por idioma |
 | `repo` | sim | `"dono/repositorio"` para o GitHub, ou o endereço https do repositório num servidor Gitea/Forgejo (ex.: `"https://git.gtahub.st/gamingwithhomie69/larpcity"`; pode colar o link da página de releases). Também aceita uma lista: `["larpcity/larp", "https://git.gtahub.st/gamingwithhomie69/larpcity"]` = o primeiro é o principal e os outros são reservas, na ordem; a reserva só é usada quando o anterior não carrega ou não tem nenhuma versão com o arquivo do port, e toda verificação tenta o principal primeiro de novo. Repositório público. Só baixa do próprio servidor do repositório. Se a release publica `SHA256SUMS.txt`, `<arquivo>.sha256` ou outros `sha256*.txt` (um por pacote, ex.: `sha256.txt` e `sha256-amd.txt`), o launcher confere o arquivo baixado antes de extrair |
 | `gpu` | não | `"nvidia"` ou `"amd"`: o provider só aparece em PCs com essa placa de vídeo (continua aparecendo se já estiver instalado) |
+| `devPick` | não | `true`: selo "Escolha do dev" (dourado), a recomendação do desenvolvedor do Ignite, para port que o PortWatch não acompanha. O "Recomendado" do PortWatch continua valendo ao lado. |
+| `icon` | não | Caminho de uma imagem no repositório principal (`.png`, `.jpg`, `.webp`, `.gif` ou `.ico`), usada como ícone do port. Sem ele, vale o avatar do dono do repositório no GitHub. |
 | `asset` | não | arquivo da release na **primeira** instalação; curinga `*` e `?`. Padrão `"*.zip"`. Aceita .zip, .7z e .tar.gz; outro arquivo (ex.: um `MiniXS.exe` solto) é copiado para a pasta do port como está, com o nome da release. Pacotes de outro sistema (`linux`, `macos`, `mac`, `osx` ou `darwin` no nome, entre `-`, `_` ou `.`) nunca entram, a menos que o curinga peça: `"Clancy-*.zip"` ignora `Clancy-1.7.0-linux.zip`, e uma release que só tem ele nem aparece na lista |
 | `updateAsset` | não | arquivo usado quando o provider **já está instalado** (ex.: o `...-UPDATE.zip`). Sem ele, usa sempre `asset` |
 | `preserve` | não | lista de arquivos/pastas que uma atualização nunca sobrescreve se já existirem (saves, configurações). Ex.: `["data", "options.ini"]` |
 | `saves` | não | pasta onde o port grava os saves de verdade: dentro da pasta do port (`"{port}/data/7952987A/saves"`) ou, se o port grava no AppData, a pasta dele lá, com pelo menos dois níveis (`"{localappdata}/victory/data/7952987A/saves"`). Use a mesma que o port usa sozinho, para o jogador achar os saves que já tem. Liga a aba **Saves** da ficha: abrir a pasta, guardar cópia, trazer saves de outro port ou de uma cópia. O launcher guarda uma cópia sozinho antes de atualizar, voltar versão, remover ou trazer saves. Ex.: `"{port}/data/7952987A/saves"` |
+| `graphics` | não | o `settings.ini` do port (o que a família do Larp grava em `data\\<TitleId>\\`, ao lado da pasta de saves). Liga a aba **Gráficos** da ficha e o perfil de gráficos global. Mesmas raízes de `saves`, terminando num arquivo `.ini`. Ex.: `"{port}/data/7952987A/settings.ini"` |
 | `savesWith` | não | pastas ao lado da de saves que fazem parte do save e vão junto nas cópias e ao trazer saves. Só nomes de pasta. Ex. do MiniXS, que precisa de `saves\` e `storage\` juntas: `["storage"]`. Se a origem não tem uma delas, a do port fica como está |
 | `setup` | não | ação (ou lista, em ordem) que roda depois de cada instalação/atualização; precisa terminar com código 0 |
 | `beforePlay` | não | ação (ou lista) que roda e termina **antes de cada Jogar**, ex.: reapontar a pasta do jogo. Se falhar, não abre o jogo |
@@ -88,7 +91,7 @@ Forma curta: só o caminho, `"play": "{port}\\jogar.bat"`. Forma completa:
 
 Tudo que `setup` e `play` rodam usa `/` nos caminhos sem problema (`{port}/bin/x.ps1`).
 
-Marcadores (valem em `run`, `args`, `cwd`, `env`, `ini`/`json`/`set` e `saves`):
+Marcadores (valem em `run`, `args`, `cwd`, `env`, `ini`/`json`/`set`, `saves` e `graphics`):
 
 | Marcador | Vira |
 |---|---|

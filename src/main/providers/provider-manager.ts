@@ -8,18 +8,46 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { app } from 'electron'
-import type { ProviderInfo, ProvidersState, ProviderTask, ReleaseNote, SaveCopy, SaveFrom, SaveReason, SavesOverview, SaveSource } from '../../shared/ipc'
+import type {
+  GraphicsApplyResult,
+  GraphicsOption,
+  GraphicsOverview,
+  GraphicsProfileInfo,
+  ProviderInfo,
+  ProvidersState,
+  ProviderTask,
+  ReleaseNote,
+  SaveCopy,
+  SaveFrom,
+  SaveReason,
+  SavesOverview,
+  SaveSource
+} from '../../shared/ipc'
 import { expandAction, expandTokens, parseProvidersConfig, type ProviderAction, type ProviderConfig, type RepoRef, type RepoSource, type TokenContext } from './config'
 import { displayPath, replaceDir, SaveStore, summarize } from './saves'
 import { extractInto } from './extract'
-import { downloadAsset, fetchReleases, fetchSmallText, RateLimitError } from './github'
+import { downloadAsset, fetchPortIcon, fetchReleases, fetchSmallText, RateLimitError } from './github'
 import { sha256File } from './checksum'
 import type { GpuVendor } from './gpu'
 import { checksumAssets, checksumFor, hasUpdate, latestRelease, pickAsset, type ReleaseInfo } from './releases'
 import { fpsPageUrl, gpuLabel, recommend, statsFor, type PcSpecs, type PortwatchData } from '../portwatch/portwatch'
 import { runAndWait, runDetached } from './runner'
 import { setIniKeys } from './ini'
+import {
+  CLANCY_FOLDED_KEYS,
+  ClancyChoiceError,
+  type ClancyHardware,
+  clancyLauncherOptions,
+  joinFrameGeneration,
+  rtxSeries,
+  setClancyLauncherOption,
+  splitFrameGeneration
+} from './clancy'
+import { electronMonitorSize } from './monitor'
+import { accepted, CLANCY_CATALOG, type CatalogOption, plan, readGraphics, snapshot, VODKA_CATALOG, writeGraphics } from './graphics'
 import { appendFile } from 'node:fs/promises'
+import { removeTree } from './remove-tree'
+import { PortIcons } from './icons'
 import { freeSpace } from '../disk'
 import { launcherDir } from '../data-dir'
 import { formatBytes } from '../../shared/format'
@@ -37,6 +65,19 @@ interface Persisted {
   showPrerelease: boolean
   selected: string | null
   installed: Record<string, InstalledInfo>
+  /** aplica o perfil de gráficos global em todo port antes de jogar */
+  graphicsAuto: boolean
+}
+
+/** Perfil de gráficos global: as opções de um port, guardadas no launcher (graphics-profile.json). */
+interface GraphicsProfile {
+  fromId: string
+  fromName: string
+  savedAt: number
+  /** chave do settings.ini → valor ("default" = o do port) */
+  values: Record<string, string>
+  /** chave → nome da opção no port de origem (para dizer o que ficou de fora num port que não a tem) */
+  labels: Record<string, string>
 }
 
 interface ReleaseCache {
@@ -126,10 +167,14 @@ export class ProviderManager {
 
   /** cópias de saves: fora da pasta dos ports, sobrevivem a remover e trocar de versão */
   readonly saves: SaveStore
+  private graphicsProfile: GraphicsProfile | null
+  private readonly icons: PortIcons
 
   constructor(private readonly hooks: ProviderHooks) {
     this.saves = new SaveStore(join(app.getPath('userData'), 'saves'))
-    this.persisted = readJson<Persisted>(this.stateFile, { portsDir: null, showPrerelease: false, selected: null, installed: {} })
+    this.persisted = readJson<Persisted>(this.stateFile, { portsDir: null, showPrerelease: false, selected: null, installed: {}, graphicsAuto: false })
+    this.graphicsProfile = readProfile(this.profileFile)
+    this.icons = new PortIcons(join(app.getPath('userData'), 'port-icons'), fetchPortIcon, () => this.emit(true))
     this.cache = readJson<Record<string, ReleaseCache>>(this.cacheFile, {})
     // cache de antes do changelog: sem `notes`. Sem o ETag, a próxima consulta baixa de novo (com o texto).
     for (const c of Object.values(this.cache)) {
@@ -141,6 +186,9 @@ export class ProviderManager {
 
   private get stateFile(): string {
     return join(app.getPath('userData'), 'providers-state.json')
+  }
+  private get profileFile(): string {
+    return join(app.getPath('userData'), 'graphics-profile.json')
   }
   private get cacheFile(): string {
     return join(app.getPath('userData'), 'providers-releases.json')
@@ -244,6 +292,7 @@ export class ProviderManager {
     try {
       this.configs = existsSync(this.configFile) ? parseProvidersConfig(await readFile(this.configFile, 'utf8')) : []
       this.configError = null
+      void this.icons.refresh(this.configs)
     } catch (err) {
       this.configs = []
       this.configError = (err as Error).message
@@ -319,6 +368,9 @@ export class ProviderManager {
           size: this.assetFor(c, r, installed)?.size ?? null
         })),
         hasSaves: c.saves !== null,
+        hasGraphics: c.graphics !== null,
+        devPick: c.devPick,
+        iconKey: this.icons.key(c),
         playOptions: c.play.map((a, i) => a.label || (c.play.length > 1 ? t().portsMain.playOption(i + 1) : t().portsMain.play)),
         latestTag: latest?.tag ?? null,
         updateAvailable: hasUpdate(installed, latest),
@@ -351,7 +403,9 @@ export class ProviderManager {
       autoCheckMs: pollMs(),
       configError: this.configError,
       pcGpu: pw ? gpuLabel(pw.samples.gpus, this.pc.gpu) : null,
-      portwatchUrl: pw ? fpsPageUrl(pw, this.pc) : null
+      portwatchUrl: pw ? fpsPageUrl(pw, this.pc) : null,
+      graphicsProfile: profileInfo(this.graphicsProfile),
+      graphicsAuto: this.persisted.graphicsAuto === true
     }
   }
 
@@ -538,6 +592,198 @@ export class ProviderManager {
   private assetFor(c: ProviderConfig, r: ReleaseInfo, installed: InstalledInfo | null): ReturnType<typeof pickAsset> {
     if (installed && c.updateAsset && r.publishedAt > installed.publishedAt) return pickAsset(r, c.updateAsset) ?? pickAsset(r, c.asset)
     return pickAsset(r, c.asset)
+  }
+
+  // ---------- gráficos ----------
+
+  /** settings.ini do port; null se o providers.json não declara. Dentro da pasta do port ou do AppData. */
+  private graphicsFile(c: ProviderConfig): string | null {
+    if (!c.graphics) return null
+    const ctx = this.env(c, '').ctx
+    const file = resolve(expandTokens(c.graphics, ctx))
+    const root = resolve(ctx[/^\{([a-z]+)\}/.exec(c.graphics)![1] as keyof TokenContext])
+    if (!isInside(file, root)) throw new Error(t().portsMain.graphicsFileOutsidePort(c.name))
+    return file
+  }
+
+  /** O Clancy e o VODKA gravam o settings.ini sem descrever as opções: a descrição vem do catálogo de cada um. */
+  private graphicsCatalog(c: ProviderConfig): { catalog: CatalogOption[]; sparse: boolean } {
+    if (this.isClancy(c)) return { catalog: CLANCY_CATALOG, sparse: false }
+    // o launcher do VODKA grava só o que saiu do padrão
+    if (c.id === 'vodka') return { catalog: VODKA_CATALOG, sparse: true }
+    return { catalog: [], sparse: false }
+  }
+
+  private readPortGraphics(c: ProviderConfig, file: string): ReturnType<typeof readGraphics> {
+    const { catalog, sparse } = this.graphicsCatalog(c)
+    return readGraphics(file, catalog, sparse)
+  }
+
+  /** settings.ini de um port instalado que já o criou. */
+  private async requireGraphics(id: string): Promise<{ c: ProviderConfig; file: string; text: string; options: GraphicsOption[] }> {
+    const c = this.config(id)
+    const file = this.graphicsFile(c)
+    if (!file) throw new Error(t().portsMain.noGraphicsFile(c.name))
+    if (!this.installedOf(id)) throw new Error(t().portsMain.installFirst(c.name))
+    const g = await this.readPortGraphics(c, file)
+    if (!g) throw new Error(t().portsMain.graphicsNotCreated(c.name))
+    return { c, file, text: g.text, options: this.withPortLauncher(c, g.options) }
+  }
+
+  /** O ícone do port como data URL; null = ainda sem (a tela mostra a inicial). */
+  iconOf(id: string): string | null {
+    return this.icons.dataUrl(this.config(id))
+  }
+
+  private isClancy(c: ProviderConfig): boolean {
+    return c.play.some((a) => a.clancy !== null)
+  }
+
+  /**
+   * No Clancy, as opções que o Jogar grava a cada vez vêm do launcher.ini (o do Clancy Launcher): mostram o
+   * valor com que o jogo abre e os valores que dá para escolher lá.
+   */
+  private withPortLauncher(c: ProviderConfig, options: GraphicsOption[]): GraphicsOption[] {
+    if (!this.isClancy(c)) return options
+    const catalog = Object.fromEntries(CLANCY_CATALOG.map((o) => [o.key, o.values]))
+    const own = clancyLauncherOptions(this.portDir(c.id), catalog, { monitorSize: electronMonitorSize, hardware: this.clancyHardware() })
+    return options
+      .filter((o) => !CLANCY_FOLDED_KEYS.includes(o.key))
+      .map((o) => (o.key in own ? { ...o, value: own[o.key].value, values: own[o.key].values, range: null, launcher: true } : o))
+  }
+
+  /** O perfil como este port o recebe: no Clancy, gerador e fator viram uma escolha só ("dlss 3x"). */
+  private profileFor(c: ProviderConfig, profile: GraphicsProfile): GraphicsProfile {
+    return this.isClancy(c) ? { ...profile, values: joinFrameGeneration(profile.values) } : profile
+  }
+
+  /** A placa deste PC como o Clancy Launcher a olha (sem saber nada dela: undefined, e a lista vem inteira). */
+  private clancyHardware(): ClancyHardware | undefined {
+    const name = this.pc.gpu
+    if (!name && !this.gpu) return undefined
+    return {
+      nvidia: this.gpu === 'nvidia' || /nvidia/i.test(name ?? ''),
+      rtx: name ? (rtxSeries(name) ?? 0) : null,
+      // pickGpuName põe a NVIDIA e a Radeon RX na frente: Intel no nome = Arc ou só a integrada
+      intelMfg: /intel|\barc\b/i.test(name ?? '')
+    }
+  }
+
+  /** Troca no launcher.ini do Clancy; o motivo vira mensagem quando a troca não dá. */
+  private setInPortLauncher(c: ProviderConfig, o: GraphicsOption, value: string): void {
+    try {
+      setClancyLauncherOption(this.portDir(c.id), o.key, value)
+    } catch (err) {
+      if (err instanceof ClancyChoiceError) throw new Error(t().portsMain.graphicsLauncherRefused(c.name, o.label, err.reason))
+      throw err
+    }
+  }
+
+  async graphicsOverview(id: string): Promise<GraphicsOverview> {
+    const c = this.config(id)
+    const file = this.graphicsFile(c)
+    if (!file) throw new Error(t().portsMain.noGraphicsFile(c.name))
+    const read = this.installedOf(id) ? await this.readPortGraphics(c, file) : null
+    const g = read && { ...read, options: this.withPortLauncher(c, read.options) }
+    const p = g && this.graphicsProfile ? this.planProfile(this.profileFor(c, this.graphicsProfile), g.options) : null
+    const roots = windowsFolders()
+    return {
+      path: displayPath(file, this.portDir(id), { LOCALAPPDATA: roots.localappdata, APPDATA: roots.appdata }),
+      exists: g !== null,
+      options: g?.options ?? [],
+      profile: p ? { changes: Object.keys(p.set).length, skipped: p.skipped } : null,
+      rewrittenOnPlay: c.play.some((a) => a.clancy !== null)
+    }
+  }
+
+  /** Troca uma opção no settings.ini do port; só um valor que o próprio port lista. */
+  async setGraphic(id: string, key: string, value: string): Promise<GraphicsOverview> {
+    const { c, file, text, options } = await this.requireGraphics(id)
+    const o = options.find((x) => x.key === key)
+    if (!o) throw new Error(t().portsMain.graphicsUnknownOption(c.name, key))
+    if (o.launcher && o.values.length === 0) throw new Error(t().portsMain.graphicsLauncherRefused(c.name, o.label, 'qualityUltra'))
+    const v = accepted(o, value)
+    if (v === null) throw new Error(t().portsMain.graphicsBadValue(c.name, o.label, value))
+    if (o.launcher) this.setInPortLauncher(c, o, v)
+    else await writeGraphics(file, text, { [o.key]: v }, () => o.section)
+    return this.graphicsOverview(id)
+  }
+
+  /** Guarda as opções do port como o perfil global (troca o anterior). */
+  async saveGraphicsProfile(id: string): Promise<GraphicsProfileInfo> {
+    const { c, options } = await this.requireGraphics(id)
+    // a geração de quadros do Clancy ("dlss 3x") vai ao perfil como gerador e fator, como os outros ports têm
+    const values = this.isClancy(c) ? splitFrameGeneration(snapshot(options)) : snapshot(options)
+    if (Object.keys(values).length === 0) throw new Error(t().portsMain.graphicsNothingToSave(c.name))
+    const labels = Object.fromEntries(options.filter((o) => o.key in values).map((o) => [o.key, o.label]))
+    if (values.frame_generator) labels.frame_generator ??= CLANCY_CATALOG.find((o) => o.key === 'frame_generator')?.label ?? 'frame_generator'
+    this.graphicsProfile = { fromId: c.id, fromName: c.name, savedAt: Date.now(), values, labels }
+    writeJson(this.profileFile, this.graphicsProfile)
+    this.emit(true)
+    return profileInfo(this.graphicsProfile)!
+  }
+
+  /** Aplica o perfil global no port: só as opções que ele tem, com valores que ele aceita. */
+  async applyGraphicsProfile(id: string): Promise<GraphicsApplyResult> {
+    if (!this.graphicsProfile) throw new Error(t().portsMain.noGraphicsProfile)
+    const { c, file, text, options } = await this.requireGraphics(id)
+    const p = this.planProfile(this.profileFor(c, this.graphicsProfile), options)
+    const byKey = new Map(options.map((o) => [o.key, o]))
+    const inFile: Record<string, string> = {}
+    let changed = 0
+    // na ordem do perfil (o upscaler antes do modo dele): cada troca do launcher.ini vê as anteriores
+    for (const [key, v] of Object.entries(p.set)) {
+      const o = byKey.get(key)!
+      if (!o.launcher) {
+        inFile[key] = v
+        changed++
+        continue
+      }
+      try {
+        setClancyLauncherOption(this.portDir(id), key, v)
+        changed++
+      } catch (err) {
+        if (!(err instanceof ClancyChoiceError)) throw err
+        p.applied = p.applied.filter((k) => k !== key)
+        p.skipped.push({ key, value: v, reason: 'launcher', label: o.label })
+      }
+    }
+    await writeGraphics(file, text, inFile, (k) => byKey.get(k)?.section)
+    return { applied: p.applied.length, changed, skipped: p.skipped }
+  }
+
+  /** plan() com o nome que o port de origem dá às opções que este port não tem. */
+  private planProfile(profile: GraphicsProfile, options: GraphicsOption[]): ReturnType<typeof plan> {
+    const p = plan(profile.values, options)
+    for (const s of p.skipped) s.label ??= profile.labels[s.key]
+    return p
+  }
+
+  setGraphicsAuto(on: boolean): void {
+    this.save({ graphicsAuto: on })
+    this.emit(true)
+  }
+
+  /** settings.ini para abrir no editor (o port precisa tê-lo criado). */
+  async graphicsFilePath(id: string): Promise<string> {
+    return (await this.requireGraphics(id)).file
+  }
+
+  /**
+   * Antes de jogar, com "aplicar antes de jogar" ligado: põe o perfil no settings.ini do port. Nunca
+   * impede de jogar: sem arquivo (o port ainda não abriu) ou com erro, só registra no log do port.
+   */
+  private async graphicsBeforePlay(c: ProviderConfig): Promise<void> {
+    if (!this.persisted.graphicsAuto || !this.graphicsProfile || !c.graphics) return
+    const what = t().portsMain.graphicsProfileOf(c.name)
+    let line: string
+    try {
+      const r = await this.applyGraphicsProfile(c.id)
+      line = `${r.changed} changed, ${r.applied} applied, ${r.skipped.length} skipped${r.skipped.length ? `: ${r.skipped.map((s) => `${s.key} = ${s.value} (${s.reason})`).join(', ')}` : ''}`
+    } catch (err) {
+      line = (err as Error).message
+    }
+    await appendFile(this.logFile(c.id), `[${new Date().toISOString()}] ${what}: ${line}\n`).catch(() => undefined)
   }
 
   // ---------- saves ----------
@@ -855,7 +1101,14 @@ export class ProviderManager {
     try {
       // remover apaga a pasta inteira, saves junto: guarda antes
       await this.snapshot(c, 'remove', t().portsMain.noteBeforeRemove)
-      await rm(dir, { recursive: true, force: true })
+      // com andamento: o cache de um port pode ter dezenas de milhares de arquivos
+      let shown = 0
+      await removeTree(dir, (done, total) => {
+        const now = Date.now()
+        if (done !== total && now - shown < 250) return
+        shown = now
+        this.setTask(id, { kind: 'remove', fraction: total ? done / total : null, done, total, tag: null })
+      })
       await rm(this.manifestFile(id), { force: true })
       const installed = { ...this.persisted.installed }
       delete installed[id]
@@ -900,6 +1153,9 @@ export class ProviderManager {
         }
         if (code !== 0 && !pre.optional) throw new Error(t().portsMain.stepFailed(what, code, this.logFile(id)))
       }
+      // perfil de gráficos antes de abrir: no Clancy, as opções do Clancy Launcher vão ao launcher.ini, que
+      // o Jogar lê em seguida para gravar o settings.ini
+      await this.graphicsBeforePlay(c)
       await runDetached(action, env, t().portsMain.playWith(c.name), this.portDir(id))
     } catch (err) {
       this.errors.set(id, (err as Error).message)
@@ -908,6 +1164,22 @@ export class ProviderManager {
     }
     this.emit(true)
   }
+}
+
+function readProfile(file: string): GraphicsProfile | null {
+  try {
+    const p = JSON.parse(readFileSync(file, 'utf8')) as Partial<GraphicsProfile>
+    if (typeof p.fromId !== 'string' || typeof p.fromName !== 'string' || typeof p.values !== 'object' || !p.values) return null
+    const values = Object.fromEntries(Object.entries(p.values).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+    const labels = Object.fromEntries(Object.entries(p.labels ?? {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+    return { fromId: p.fromId, fromName: p.fromName, savedAt: Number(p.savedAt) || 0, values, labels }
+  } catch {
+    return null
+  }
+}
+
+function profileInfo(p: GraphicsProfile | null): GraphicsProfileInfo | null {
+  return p ? { fromId: p.fromId, fromName: p.fromName, savedAt: p.savedAt, count: Object.keys(p.values).length } : null
 }
 
 /** Pastas do usuário no Windows ({appdata}, {localappdata}); as variáveis de ambiente valem (testes trocam). */

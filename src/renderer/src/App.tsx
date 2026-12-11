@@ -34,7 +34,7 @@ function statusLine(state: LauncherState, progress: ProgressInfo | null, t: Mess
     }
     case 'ready': {
       const p = state.providers.list.find((x) => x.id === state.providers.selected)
-      if (p?.task) return t.installing(p.name, p.task.tag)
+      if (p?.task) return p.task.kind === 'remove' ? t.removing(p.name) : t.installing(p.name, p.task.tag)
       if (p?.installed && p.updateAvailable) return t.updateAvailable(p.name, p.latestTag)
       if (p?.installed) return t.readyToPlay(p.name, p.installed.tag)
       if (p) return t.installToPlay(p.name, p.site)
