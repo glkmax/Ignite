@@ -8,6 +8,7 @@ import { SettingsDrawer } from './components/SettingsDrawer'
 import { SupportPopup } from './components/SupportPopup'
 import { TitleBar } from './components/TitleBar'
 import { UpdateNotice } from './components/UpdateSection'
+import { VerifyNotice } from './components/VerifyFiles'
 import { VideoBackdrop } from './components/VideoBackdrop'
 import { connectLauncher, useLauncher, useT } from './store/launcher'
 import logo from './assets/img/logo-vi.png'
@@ -25,9 +26,13 @@ function statusLine(state: LauncherState, progress: ProgressInfo | null, t: Mess
     case 'resolving':
       return t.resolving
     case 'downloading':
+      if (state.verify.repairing) return t.repairing(done)
       return done ? t.downloadedOf(done) : t.downloading
     case 'paused':
+      if (state.verify.repairing) return t.repairPaused(done)
       return done ? t.pausedAt(done) : t.paused
+    case 'verifying':
+      return t.verifying(done)
     case 'postInstall': {
       const running = state.steps.find((s) => s.status === 'running')
       return running ? `${running.label}.` : t.finishing
@@ -81,6 +86,7 @@ export function App(): React.JSX.Element {
                 </p>
               )}
               <UpdateNotice state={state} />
+              <VerifyNotice state={state} />
               {actionError && (
                 <p className="aviso" role="alert">
                   {actionError}

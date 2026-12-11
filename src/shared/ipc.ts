@@ -14,6 +14,7 @@ export type Phase =
   | 'downloading'
   | 'paused'
   | 'postInstall' // rodando os passos depois do download
+  | 'verifying' // conferindo os arquivos do jogo com o .torrent
   | 'ready' // pronto para jogar
   | 'error'
 
@@ -48,6 +49,31 @@ export interface ProviderVersion {
   prerelease: boolean
   /** tamanho do arquivo que será baixado; null = a release não tem arquivo compatível */
   size: number | null
+}
+
+/** Resultado de "Verificar arquivos": o que difere do torrent. */
+export interface VerifyResult {
+  /** quando terminou (ms) */
+  checkedAt: number
+  /** arquivos conferidos (sem os pulados) */
+  files: number
+  damaged: number
+  missing: number
+  /** arquivos que os passos de instalação mudam de propósito: não conferidos */
+  skipped: number
+  /** bytes dos arquivos a reparar */
+  repairBytes: number
+  /** alguns caminhos com problema (relativos à pasta do jogo), para a tela mostrar */
+  sample: string[]
+}
+
+export interface VerifyState {
+  /** dá para verificar agora: jogo baixado pelo launcher, com o .torrent na pasta */
+  available: boolean
+  /** última verificação desta sessão; null = nenhuma */
+  result: VerifyResult | null
+  /** o download em andamento é um reparo (cancelar não apaga o jogo) */
+  repairing: boolean
 }
 
 export interface ProviderTask {
@@ -324,6 +350,7 @@ export interface LauncherState {
   planProblem: string | null
   /** tamanho do download: exato (torrent ou xl do magnet) ou estimado (game.config) */
   size: { bytes: number; exact: boolean } | null
+  verify: VerifyState
   providers: ProvidersState
   /** idioma da tela agora */
   locale: Locale
@@ -360,6 +387,11 @@ export interface InvokeMap {
   /** desvincula a instalação atual (não apaga arquivos) */
   'game:forget': { args: []; ret: void }
   'game:openFolder': { args: []; ret: void }
+  /** confere cada pedaço dos arquivos do jogo com o .torrent */
+  'game:verify': { args: []; ret: void }
+  'game:verifyCancel': { args: []; ret: void }
+  /** baixa de novo só o que a verificação achou errado e roda de novo os passos de instalação */
+  'game:repair': { args: []; ret: void }
   'window:minimize': { args: []; ret: void }
   /** alterna maximizar/restaurar */
   'window:maximize': { args: []; ret: void }
@@ -441,6 +473,9 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'game:locate',
   'game:forget',
   'game:openFolder',
+  'game:verify',
+  'game:verifyCancel',
+  'game:repair',
   'window:minimize',
   'window:maximize',
   'window:close',

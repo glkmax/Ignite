@@ -23,7 +23,9 @@ inclusive o `move` que põe o `game_scarlett_master.exe` na raiz da pasta do jog
 escolhida pelo jogador). Os demais rodam depois dele. Passo concluído é gravado: se falhar,
 "tentar de novo" continua do que faltou.
 
-`{game}` = pasta do jogo. Todo caminho precisa ficar dentro dela.
+`{game}` = pasta do jogo. Todo caminho precisa ficar dentro dela. Quando o torrent tem pasta própria (o aria2 baixa em
+`<pasta escolhida>\<nome do torrent>`), `{game}` é essa pasta, não a escolhida pelo jogador: extras, executável e
+ports ficam junto dos arquivos do jogo. Torrent de um arquivo só continua na pasta escolhida.
 
 ## Tipos de passo
 

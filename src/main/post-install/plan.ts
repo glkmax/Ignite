@@ -2,7 +2,7 @@
  * Formato do install.json (ver resources/game/LEIA-ME.md): magnet + lista de passos.
  * Funções puras (sem Electron): lê, valida e resolve caminhos presos à pasta do jogo.
  */
-import { isAbsolute, relative, resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { t } from '../../shared/i18n'
 
 export type StepSpec =
@@ -98,6 +98,52 @@ export function parsePlan(raw: string): InstallPlan {
     }
   })
   return { magnet, magnetLabel, steps }
+}
+
+/**
+ * Caminhos que os passos do plano movem, apagam ou baixam por cima (absolutos, dentro da pasta do jogo).
+ * Um arquivo do torrent nesses caminhos (ou dentro deles) muda de propósito: a verificação não o acusa.
+ * `fileName` dá o nome do arquivo de uma URL (o mesmo do passo `download`).
+ */
+export function planTouchedPaths(steps: StepSpec[], gameDir: string, fileName: (url: string) => string): string[] {
+  const out: string[] = []
+  const add = (p: string): void => {
+    try {
+      out.push(resolveInGame(gameDir, p))
+    } catch {
+      // caminho fora da pasta: o próprio passo falharia; nada a pular
+    }
+  }
+  for (const s of steps) {
+    switch (s.type) {
+      case 'move':
+        add(s.from)
+        add(s.to)
+        break
+      case 'delete':
+        s.paths.forEach(add)
+        break
+      case 'download':
+        for (const u of s.urls) {
+          try {
+            add(`${s.to}/${fileName(u)}`)
+          } catch {
+            // URL sem nome de arquivo
+          }
+        }
+        break
+    }
+  }
+  return out
+}
+
+/** `path` é um dos caminhos ou está dentro de um deles? */
+export function isUnder(path: string, roots: string[]): boolean {
+  const p = resolve(path).toLowerCase()
+  return roots.some((r) => {
+    const root = resolve(r).toLowerCase()
+    return p === root || p.startsWith(root.endsWith(sep) ? root : root + sep)
+  })
 }
 
 /**

@@ -15,6 +15,14 @@ export interface PersistedState {
   lastProgress: { completed: number; total: number } | null
   /** true = jogo apontado pelo jogador ("Já tenho o jogo"), não baixado pelo launcher */
   adopted: boolean
+  /** reparo em andamento: índices (1 = primeiro) dos arquivos do torrent a baixar de novo; null = download normal */
+  repairFiles: number[] | null
+  /**
+   * Pasta que o torrent cria dentro da escolhida (torrent de várias pastas: o aria2 baixa em <escolhida>\<nome>).
+   * É a pasta do jogo: {game} do install.json, o executável, os ports. '' = o próprio torrent não tem pasta;
+   * ausente = ainda não lida do .torrent.
+   */
+  gameSubdir?: string
 }
 
 const DEFAULTS: PersistedState = {
@@ -24,7 +32,8 @@ const DEFAULTS: PersistedState = {
   stepsDone: [],
   speedLimitKiB: 0,
   lastProgress: null,
-  adopted: false
+  adopted: false,
+  repairFiles: null
 }
 
 function file(): string {
@@ -34,7 +43,10 @@ function file(): string {
 export function loadState(): PersistedState {
   try {
     const raw = JSON.parse(readFileSync(file(), 'utf8')) as Partial<PersistedState>
-    return { ...DEFAULTS, ...raw, stepsDone: Array.isArray(raw.stepsDone) ? raw.stepsDone : [] }
+    return { ...DEFAULTS, ...raw, stepsDone: Array.isArray(raw.stepsDone) ? raw.stepsDone : [],
+      gameSubdir: typeof raw.gameSubdir === 'string' && !/[\\/]|^\.\.?$/.test(raw.gameSubdir) ? raw.gameSubdir : undefined,
+      repairFiles: Array.isArray(raw.repairFiles) && raw.repairFiles.length > 0 ? raw.repairFiles.filter((n) => Number.isSafeInteger(n) && n > 0) : null
+    }
   } catch {
     return { ...DEFAULTS }
   }

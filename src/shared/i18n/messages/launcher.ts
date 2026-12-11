@@ -9,6 +9,7 @@ export const en = {
     paused: 'Paused',
     postInstall: 'Preparing',
     ready: 'Installed',
+    verifying: 'Checking',
     error: 'Interrupted'
   },
   commandAria: 'Game download',
@@ -33,6 +34,22 @@ export const en = {
   cancel: 'Cancel download',
   openGameFolder: 'Open game folder',
   haveGame: 'I already have the game',
+  /** verificação dos arquivos */
+  checked: 'Checked',
+  checking: 'Checking',
+  stopCheck: 'Stop checking',
+  stopRepair: 'Stop repair',
+  verifyFiles: 'Check game files',
+  verifyNote: 'Re-reads the game and compares every piece with the torrent. Changes nothing; takes a few minutes.',
+  verifyOk: (files: number) => `All ${files} game files match the torrent.`,
+  verifyBad: (damaged: number, missing: number) =>
+    [damaged > 0 ? `${damaged} damaged file${damaged === 1 ? '' : 's'}` : '', missing > 0 ? `${missing} missing file${missing === 1 ? '' : 's'}` : '']
+      .filter(Boolean)
+      .join(' and ') + '.',
+  verifySkipped: (n: number) => `${n} file${n === 1 ? '' : 's'} changed on purpose by the install steps weren't checked.`,
+  repair: (size: string) => `Repair (${size})`,
+  repairNote: 'Downloads again only the broken pieces, then runs the install steps again.',
+  dismiss: 'Dismiss',
   /** barra de título */
   settings: 'Settings',
   minimize: 'Minimize',
@@ -75,6 +92,7 @@ export const ptBR: typeof en = {
     paused: 'Pausado',
     postInstall: 'Preparando',
     ready: 'Instalado',
+    verifying: 'Conferindo',
     error: 'Interrompido'
   },
   commandAria: 'Download do jogo',
@@ -99,6 +117,21 @@ export const ptBR: typeof en = {
   cancel: 'Cancelar download',
   openGameFolder: 'Abrir pasta do jogo',
   haveGame: 'Já tenho o jogo',
+  checked: 'Conferido',
+  checking: 'Conferindo',
+  stopCheck: 'Parar verificação',
+  stopRepair: 'Parar reparo',
+  verifyFiles: 'Verificar arquivos',
+  verifyNote: 'Relê o jogo e confere cada pedaço com o torrent. Não muda nada; leva alguns minutos.',
+  verifyOk: (files: number) => `Os ${files} arquivos do jogo batem com o torrent.`,
+  verifyBad: (damaged: number, missing: number) =>
+    [damaged > 0 ? `${damaged} arquivo${damaged === 1 ? '' : 's'} danificado${damaged === 1 ? '' : 's'}` : '', missing > 0 ? `${missing} arquivo${missing === 1 ? '' : 's'} faltando` : '']
+      .filter(Boolean)
+      .join(' e ') + '.',
+  verifySkipped: (n: number) => `${n} arquivo${n === 1 ? '' : 's'} que os passos de instalação mudam de propósito não ${n === 1 ? 'foi conferido' : 'foram conferidos'}.`,
+  repair: (size: string) => `Reparar (${size})`,
+  repairNote: 'Baixa de novo só os pedaços com problema e depois roda de novo os passos de instalação.',
+  dismiss: 'Fechar aviso',
   settings: 'Configurações',
   minimize: 'Minimizar',
   maximize: 'Maximizar',

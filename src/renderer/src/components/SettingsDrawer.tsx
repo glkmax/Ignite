@@ -5,6 +5,7 @@ import type { LauncherState } from '@shared/ipc'
 import { useLauncher, useT } from '../store/launcher'
 import { SpeedLimitSelect } from './SpeedLimitSelect'
 import { UpdateSection } from './UpdateSection'
+import { VerifySection } from './VerifyFiles'
 
 /** O alvo da tecla está num select com a lista aberta? */
 function inOpenSelect(target: EventTarget | null): boolean {
@@ -73,6 +74,7 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
           ) : (
             !canChangeDir && <p className="nota">{t.launcher.folderLockedNote}</p>
           )}
+          <VerifySection state={state} />
         </section>
 
         {state.providers.list.length > 0 && (

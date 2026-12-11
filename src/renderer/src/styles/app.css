@@ -225,6 +225,22 @@ p {
 .nota[data-erro] {
   color: var(--erro);
 }
+/* resultado de "Verificar arquivos": texto, reparar e fechar na mesma linha */
+.aviso--verificacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--e-2);
+  row-gap: var(--e-meio);
+}
+.aviso--ok {
+  color: var(--ok);
+}
+.verificacao__lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 
 /* ---------- faixa de comando: 3 / 6 / 3 ---------- */
 .comando {

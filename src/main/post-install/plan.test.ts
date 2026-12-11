@@ -1,8 +1,31 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parsePlan, resolveInGame } from './plan'
+import { isUnder, parsePlan, planTouchedPaths, resolveInGame } from './plan'
 import { fileNameFromUrl } from './steps/download'
+
+describe('planTouchedPaths', () => {
+  it('junta o que os passos movem, apagam ou baixam por cima', () => {
+    const game = resolve('/jogos/GTA')
+    const plan = parsePlan(
+      JSON.stringify({
+        steps: [
+          { id: 'm', type: 'magnet', magnet: 'magnet:?xt=urn:btih:abc' },
+          { id: 'd', type: 'download', urls: ['https://cdn.x/a/patch.rar?ex=1'], to: '{game}/tmp' },
+          { id: 'x', type: 'extract', archive: '{game}/tmp/patch.rar' },
+          { id: 'mv', type: 'move', from: '{game}/tmp/game.exe', to: '{game}/game.exe' },
+          { id: 'rm', type: 'delete', paths: ['{game}/tmp', '../fora'] }
+        ]
+      })
+    )
+    const touched = planTouchedPaths(plan.steps, game, fileNameFromUrl)
+    expect(touched).toEqual([join(game, 'tmp', 'patch.rar'), join(game, 'tmp', 'game.exe'), join(game, 'game.exe'), join(game, 'tmp')])
+    expect(isUnder(join(game, 'GAME.EXE'), touched)).toBe(true)
+    expect(isUnder(join(game, 'tmp', 'sub', 'y.dat'), touched)).toBe(true)
+    expect(isUnder(join(game, 'tmpx', 'y.dat'), touched)).toBe(false)
+    expect(isUnder(join(game, 'data.rpf'), touched)).toBe(false)
+  })
+})
 
 describe('parsePlan', () => {
   it('lê o magnet como 1º item e os demais passos', () => {

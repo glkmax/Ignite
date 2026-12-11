@@ -43,6 +43,9 @@ export const en = {
   metadataNoDownload: 'Torrent metadata arrived, but the download never started.',
   extraNoPeers: 'Nobody is sharing the extra files right now (2 minutes with no data). Try again later.',
   unknownError: 'Unknown download error.',
+  verifyUnavailable: "The game files can only be checked when the launcher downloaded the game and its .torrent is still in the game folder.",
+  verifyFailed: (msg: string) => `Couldn't check the files: ${msg}`,
+  repairUnavailable: 'Nothing to repair: check the files first.',
 
   // post-install: install.json
   planFile: 'file',
@@ -117,6 +120,9 @@ export const ptBR: typeof en = {
   metadataNoDownload: 'Os metadados do torrent chegaram, mas o download não começou.',
   extraNoPeers: 'Ninguém está compartilhando os arquivos extras agora (2 minutos sem dados). Tente de novo mais tarde.',
   unknownError: 'Erro desconhecido no download.',
+  verifyUnavailable: 'Os arquivos só podem ser conferidos quando o launcher baixou o jogo e o .torrent dele ainda está na pasta do jogo.',
+  verifyFailed: (msg: string) => `Não foi possível conferir os arquivos: ${msg}`,
+  repairUnavailable: 'Nada para reparar: confira os arquivos antes.',
 
   planFile: 'arquivo',
   planMissing: (file: string) => `Não há install.json em ${file}.`,

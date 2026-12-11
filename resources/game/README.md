@@ -23,7 +23,9 @@ It's a list of steps, run in order. The `magnet` step has to be the **first** on
 the folder the player picked). The others run after it. Finished steps are recorded: if one fails,
 "Try again" carries on from what was left.
 
-`{game}` = game folder. Every path has to stay inside it.
+`{game}` = game folder. Every path has to stay inside it. When the torrent has its own folder (aria2 downloads it
+into `<picked folder>\<torrent name>`), `{game}` is that folder, not the one the player picked: extras, the
+executable and the ports all go next to the game files. A single-file torrent keeps the picked folder.
 
 ## Step types
 

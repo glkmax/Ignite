@@ -18,7 +18,10 @@ export const en = {
   installToPlay: (name: string, site: string) => `Install ${name} to play. Versions come from ${site} releases.`,
   usingGameIn: (dir: string) => `Using the game in ${dir}`,
   installedIn: (dir: string) => `Installed in ${dir}`,
-  downloadStopped: 'The download stopped.'
+  downloadStopped: 'The download stopped.',
+  verifying: (done: string | null) => (done ? `Checking the game files: ${done}.` : 'Checking the game files.'),
+  repairing: (done: string | null) => (done ? `Repairing the game: ${done} checked or downloaded.` : 'Repairing the game.'),
+  repairPaused: (done: string | null) => (done ? `Repair paused at ${done}.` : 'Repair paused.')
 }
 
 export const ptBR: typeof en = {
@@ -41,5 +44,8 @@ export const ptBR: typeof en = {
     `Instale ${name} para jogar. As versões vêm das releases ${site === 'GitHub' ? 'do GitHub' : `de ${site}`}.`,
   usingGameIn: (dir: string) => `Usando o jogo em ${dir}`,
   installedIn: (dir: string) => `Instalado em ${dir}`,
-  downloadStopped: 'O download parou.'
+  downloadStopped: 'O download parou.',
+  verifying: (done: string | null) => (done ? `Conferindo os arquivos do jogo: ${done}.` : 'Conferindo os arquivos do jogo.'),
+  repairing: (done: string | null) => (done ? `Reparando o jogo: ${done} conferidos ou baixados.` : 'Reparando o jogo.'),
+  repairPaused: (done: string | null) => (done ? `Reparo pausado em ${done}.` : 'Reparo pausado.')
 }

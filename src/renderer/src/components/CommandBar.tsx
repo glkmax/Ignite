@@ -39,7 +39,7 @@ function sizeText(size: LauncherState['size']): string {
 const LIMIT_PHASES: Phase[] = ['idle', 'resolving', 'downloading', 'paused', 'error']
 
 function Instruments({ phase, progress, state }: { phase: Phase; progress: ProgressInfo | null; state: LauncherState }): React.JSX.Element {
-  const active = phase === 'downloading'
+  const active = phase === 'downloading' || phase === 'verifying'
   const started = progress !== null && progress.totalBytes > 0
   const withLimit = LIMIT_PHASES.includes(phase)
   const size = state.size
@@ -52,7 +52,7 @@ function Instruments({ phase, progress, state }: { phase: Phase; progress: Progr
       {started ? (
         // com o limite na linha, só o que já veio (o total fica no título e no percentual): cinco não cabem
         <Instrument
-          label={t.launcher.downloaded}
+          label={phase === 'verifying' ? t.launcher.checked : t.launcher.downloaded}
           value={
             withLimit
               ? formatBytes(progress.completedBytes)
@@ -63,7 +63,11 @@ function Instruments({ phase, progress, state }: { phase: Phase; progress: Progr
       ) : (
         <Instrument label={t.launcher.game} value={sizeText(size)} />
       )}
-      <Instrument className="instrumento--conexoes" label={t.launcher.connections} value={active && progress ? `${progress.peers}` : '—'} />
+      <Instrument
+        className="instrumento--conexoes"
+        label={t.launcher.connections}
+        value={phase === 'downloading' && progress ? `${progress.peers}` : '—'}
+      />
       {withLimit && (
         <div className="instrumento">
           <label className="rotulo" htmlFor="limite-download">
@@ -147,6 +151,12 @@ function MainAction({ state }: { state: LauncherState }): React.JSX.Element {
           <LoaderCircle size={20} strokeWidth={2} className="girando" aria-hidden="true" /> {t.launcher.preparing}
         </button>
       )
+    case 'verifying':
+      return (
+        <button {...common} disabled>
+          <LoaderCircle size={20} strokeWidth={2} className="girando" aria-hidden="true" /> {t.launcher.checking}
+        </button>
+      )
     case 'ready':
       return (
         <button {...common} onClick={run(() => act('game:play'))}>
@@ -163,7 +173,7 @@ function MainAction({ state }: { state: LauncherState }): React.JSX.Element {
 }
 
 /** Cancelar apaga o que já foi baixado: pede um segundo clique em vez de abrir modal. */
-function CancelButton({ destructive = true }: { destructive?: boolean }): React.JSX.Element {
+function CancelButton({ destructive = true, label }: { destructive?: boolean; label?: string }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [armed, setArmed] = useState(false)
   const t = useT()
@@ -183,15 +193,24 @@ function CancelButton({ destructive = true }: { destructive?: boolean }): React.
       }}
     >
       <X size={16} strokeWidth={2} aria-hidden="true" />
-      {armed ? t.launcher.cancelConfirm : t.launcher.cancel}
+      {armed ? t.launcher.cancelConfirm : (label ?? t.launcher.cancel)}
     </button>
   )
 }
 
-function SecondaryAction({ phase }: { phase: Phase }): React.JSX.Element | null {
+function SecondaryAction({ phase, repairing }: { phase: Phase; repairing: boolean }): React.JSX.Element | null {
   const act = useLauncher((s) => s.act)
   const t = useT()
   if (phase === 'postInstall') return <CancelButton destructive={false} />
+  if (phase === 'verifying')
+    return (
+      <button className="botao-texto" onClick={() => void act('game:verifyCancel')}>
+        <X size={16} strokeWidth={2} aria-hidden="true" /> {t.launcher.stopCheck}
+      </button>
+    )
+  // reparo: parar não apaga o jogo (só volta a rodar os passos de instalação)
+  if (repairing && (phase === 'resolving' || phase === 'downloading' || phase === 'paused' || phase === 'error'))
+    return <CancelButton destructive={false} label={t.launcher.stopRepair} />
   if (phase === 'resolving' || phase === 'downloading' || phase === 'paused' || phase === 'error') return <CancelButton />
   if (phase === 'ready')
     return (
@@ -234,7 +253,7 @@ export function CommandBar({ state }: { state: LauncherState }): React.JSX.Eleme
 
       <div className="comando__acoes">
         <MainAction state={state} />
-        <SecondaryAction phase={phase} />
+        <SecondaryAction phase={phase} repairing={state.verify.repairing} />
       </div>
     </section>
   )

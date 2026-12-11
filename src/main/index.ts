@@ -37,6 +37,7 @@ function reflectInOS(state: GameState): void {
   const p = state.progress?.fraction ?? 0
   switch (state.phase) {
     case 'downloading':
+    case 'verifying':
       win.setProgressBar(Math.max(p, 0.001), { mode: 'normal' })
       break
     case 'resolving':
@@ -51,7 +52,7 @@ function reflectInOS(state: GameState): void {
     default:
       win.setProgressBar(-1)
   }
-  const busy = state.phase === 'downloading' || state.phase === 'resolving' || state.phase === 'postInstall'
+  const busy = state.phase === 'downloading' || state.phase === 'resolving' || state.phase === 'postInstall' || state.phase === 'verifying'
   if (busy && blockerId === null) blockerId = powerSaveBlocker.start('prevent-app-suspension')
   if (!busy && blockerId !== null) {
     powerSaveBlocker.stop(blockerId)
@@ -109,15 +110,15 @@ async function boot(): Promise<void> {
     onProgress: (progress) => {
       send('download:progress', progress)
       const phase = manager.getState().phase
-      if (win && !win.isDestroyed() && (phase === 'downloading' || phase === 'paused')) {
+      if (win && !win.isDestroyed() && (phase === 'downloading' || phase === 'paused' || phase === 'verifying')) {
         win.setProgressBar(Math.max(progress.fraction, 0.001), { mode: phase === 'paused' ? 'paused' : 'normal' })
       }
     }
   })
 
   const providers: ProviderManager = new ProviderManager({
-    gameDir: () => manager.installDir,
-    gameExe: () => join(manager.installDir, gameConfig.executable),
+    gameDir: () => manager.gameDir,
+    gameExe: () => join(manager.gameDir, gameConfig.executable),
     gameReady: () => manager.phaseNow === 'ready',
     onChange: () => send('state:changed', fullState())
   })
@@ -248,7 +249,7 @@ async function boot(): Promise<void> {
   handle('saves:importFolder', async (id) => {
     const pid = str(id, 'provider')
     if (!win) return null
-    const game = manager.installDir
+    const game = manager.gameDir
     const r = await dialog.showOpenDialog(win, {
       title: t().portsConfig.main.importSavesTitle,
       buttonLabel: t().portsConfig.main.importSavesButton,
@@ -303,9 +304,12 @@ async function boot(): Promise<void> {
     return r.filePaths[0]
   })
   handle('game:forget', () => manager.forget())
+  handle('game:verify', () => manager.verify())
+  handle('game:verifyCancel', () => manager.verifyCancel())
+  handle('game:repair', () => manager.repair())
   handle('game:openFolder', async () => {
-    await mkdir(manager.installDir, { recursive: true })
-    const err = await shell.openPath(manager.installDir)
+    await mkdir(manager.gameDir, { recursive: true })
+    const err = await shell.openPath(manager.gameDir)
     if (err) throw new Error(err)
   })
   handle('window:minimize', () => win?.minimize())

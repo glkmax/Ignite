@@ -6,8 +6,10 @@ import { app } from 'electron'
 import { formatBytes } from '../../shared/format'
 import { TEST_MAGNET, type GameConfig } from '../../shared/game.config'
 import { t } from '../../shared/i18n'
-import type { GameState, Phase, ProgressInfo, StepInfo } from '../../shared/ipc'
+import type { GameState, Phase, ProgressInfo, StepInfo, VerifyResult } from '../../shared/ipc'
 import { runPipeline } from '../post-install/pipeline'
+import { isUnder, planTouchedPaths } from '../post-install/plan'
+import { fileNameFromUrl } from '../post-install/steps/download'
 import { loadSteps, peekPlan, peekSteps, planAvailable, planFile, planProblem } from '../post-install/plan-file'
 import { flushState, loadState, saveState, type PersistedState } from '../state'
 import { Aria2Process } from './aria2-process'
@@ -17,6 +19,7 @@ import { magnetLength } from './magnet'
 import { freeSpace } from '../disk'
 import { mapStatus } from './status-map'
 import { fileSize, stillToAllocate } from './allocation'
+import { findSavedTorrent, parseTorrent, verifyTorrent } from './verify'
 
 export interface ManagerHooks {
   onState(state: GameState): void
@@ -58,6 +61,11 @@ export class DownloadManager {
   private postAbort: AbortController | null = null
   private postRun: Promise<void> | null = null
   private ticksSinceSave = 0
+  /** verificação dos arquivos em andamento: parável a qualquer momento */
+  private verifyAbort: AbortController | null = null
+  private verifyResult: VerifyResult | null = null
+  /** índices (1 = primeiro) dos arquivos do torrent que a última verificação achou errados */
+  private repairCandidates: number[] = []
   /** fila de operações: evita pausar e retomar ao mesmo tempo */
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -80,6 +88,16 @@ export class DownloadManager {
     // só em dev/testes: pasta temporária para não mexer na instalação real
     if (!app.isPackaged && process.env.LAUNCHER_INSTALL_DIR) return process.env.LAUNCHER_INSTALL_DIR
     return this.persisted.installDir ?? join(this.defaultInstallParent, this.folderName)
+  }
+
+  /**
+   * Pasta do jogo: a que o torrent cria dentro da escolhida (o aria2 põe um torrent de várias pastas em
+   * <escolhida>\<nome do torrent>), ou a escolhida quando não há essa pasta. É o {game} do install.json, onde
+   * fica o executável e para onde os ports apontam. O aria2 sempre baixa na escolhida (installDir).
+   */
+  get gameDir(): string {
+    const sub = this.persisted.gameSubdir
+    return sub ? join(this.installDir, sub) : this.installDir
   }
 
   /** Onde o seletor de pasta abre na primeira vez. */
@@ -117,7 +135,7 @@ export class DownloadManager {
       phase: this.phase,
       gameName: this.config.name,
       tagline: this.config.tagline,
-      installDir: this.installDir,
+      installDir: this.gameDir,
       progress: this.progress,
       steps: this.steps,
       error: this.error ? this.error() : null,
@@ -126,8 +144,24 @@ export class DownloadManager {
       executableName: basename(this.config.executable),
       adopted: this.persisted.adopted,
       planProblem: this.phase === 'unconfigured' || (this.planWaiting && this.phase === 'ready') ? planProblem() : null,
-      size: this.size
+      size: this.size,
+      verify: {
+        available: this.verifyAvailable,
+        result: this.verifyResult,
+        repairing: this.persisted.repairFiles !== null
+      }
     }
+  }
+
+  /** .torrent salvo pelo aria2 na pasta do jogo (metadados do magnet); null = infoHash ainda desconhecido */
+  private get torrentPath(): string | null {
+    return this.persisted.infoHash ? join(this.installDir, `${this.persisted.infoHash}.torrent`) : null
+  }
+
+  /** Jogo baixado pelo launcher (não "Já tenho o jogo") com o .torrent ainda na pasta. */
+  private get verifyAvailable(): boolean {
+    const file = this.torrentPath
+    return this.persisted.download === 'complete' && !this.persisted.adopted && file !== null && existsSync(file)
   }
 
   /** Real (metadados do torrent) > xl do magnet > estimativa do game.config. */
@@ -167,7 +201,10 @@ export class DownloadManager {
     const saved = this.persisted.download
     if (saved === 'complete') {
       if (this.persisted.adopted) this.finishAdopted()
-      else await this.runPostInstall()
+      else {
+        if (this.persisted.gameSubdir === undefined) await this.detectGameDir(true)
+        await this.runPostInstall()
+      }
       return
     }
     this.watchPlan()
@@ -184,6 +221,7 @@ export class DownloadManager {
   }
 
   async shutdown(): Promise<void> {
+    this.verifyAbort?.abort()
     this.stopPolling()
     flushState()
     await this.aria.stop()
@@ -249,6 +287,7 @@ export class DownloadManager {
     }
     return this.enqueue(async () => {
       if (this.phase !== 'downloading' && this.phase !== 'paused' && this.phase !== 'resolving' && this.phase !== 'error') return
+      if (this.persisted.repairFiles) return this.stopRepair()
       this.cancelling = true
       this.stopPolling()
       const dir = this.installDir
@@ -284,7 +323,7 @@ export class DownloadManager {
       this.userPaused = false
       this.diskChecked = false
       this.eta.reset()
-      this.persist({ download: 'none', infoHash: null, lastProgress: null })
+      this.persist({ download: 'none', infoHash: null, lastProgress: null, gameSubdir: undefined })
       this.cancelling = false
       this.setPhase(this.magnet ? 'idle' : 'unconfigured')
     })
@@ -297,7 +336,7 @@ export class DownloadManager {
     this.error = null
     this.progress = null
     this.steps = peekSteps().map((s) => ({ id: s.id, label: s.label, status: 'pending' }))
-    this.persist({ download: 'none', adopted: false, stepsDone: [], infoHash: null, lastProgress: null })
+    this.persist({ download: 'none', adopted: false, stepsDone: [], infoHash: null, lastProgress: null, gameSubdir: undefined })
     this.setPhase(this.magnet ? 'idle' : 'unconfigured')
     this.emitState()
   }
@@ -337,15 +376,17 @@ export class DownloadManager {
 
   /**
    * Pasta escolhida sem o executável: pula só o download do jogo e roda os passos
-   * pós-download (baixar o exe, extras) dentro dessa mesma pasta.
+   * pós-download (baixar o exe, extras) dentro dessa mesma pasta. Se ela é a pasta onde o aria2 baixou o jogo
+   * (tem o <infoHash>.torrent e a pasta do torrent dentro), os passos vão para a pasta do torrent, junto do jogo.
    */
   completeFromFolder(chosen: string): Promise<void> {
     return this.enqueue(async () => {
-      await this.skipDownload(this.resolveInstallDir(chosen), false)
+      const dir = this.resolveInstallDir(chosen)
+      await this.skipDownload(dir, false, await findSavedTorrent(dir))
     })
   }
 
-  private async skipDownload(dir: string, adopted: boolean): Promise<void> {
+  private async skipDownload(dir: string, adopted: boolean, torrent: { infoHash: string; rootFolder: string } | null = null): Promise<void> {
     if (!['idle', 'unconfigured', 'error'].includes(this.phase) || this.persisted.download === 'complete') {
       throw new Error(t().download.stopBeforeAdopt)
     }
@@ -361,8 +402,9 @@ export class DownloadManager {
       download: 'complete',
       adopted,
       stepsDone: [],
-      infoHash: null,
-      lastProgress: null
+      infoHash: torrent?.infoHash ?? null,
+      lastProgress: null,
+      gameSubdir: torrent?.rootFolder ?? ''
     })
     if (adopted) this.finishAdopted()
     // sem await: a fila de operações fica livre e o jogador pode cancelar o passo em andamento
@@ -383,9 +425,127 @@ export class DownloadManager {
       this.progress = null
       this.error = null
       this.steps = peekSteps().map((s) => ({ id: s.id, label: s.label, status: 'pending' }))
-      this.persist({ installDir: null, download: 'none', adopted: false, stepsDone: [], infoHash: null, lastProgress: null })
+      this.persist({ installDir: null, download: 'none', adopted: false, stepsDone: [], infoHash: null, lastProgress: null, gameSubdir: undefined })
       this.setPhase(this.magnet ? 'idle' : 'unconfigured')
     })
+  }
+
+  /**
+   * "Verificar arquivos": relê o jogo do disco e confere o SHA-1 de cada pedaço com o .torrent. Não muda nada;
+   * o que estiver errado fica para o "Reparar". Arquivos que os passos de instalação movem, apagam ou baixam
+   * por cima mudam de propósito e não entram na conta.
+   */
+  async verify(): Promise<void> {
+    const job = await this.enqueue(async () => {
+      if (this.phase !== 'ready' || !this.verifyAvailable || !this.torrentPath) throw new Error(t().download.verifyUnavailable)
+      const torrent = parseTorrent(await readFile(this.torrentPath))
+      const dir = this.installDir
+      const touched = planTouchedPaths(peekPlan().steps, this.gameDir, fileNameFromUrl)
+      const abort = new AbortController()
+      this.verifyAbort = abort
+      this.verifyResult = null
+      this.repairCandidates = []
+      this.eta.reset()
+      this.progress = { fraction: 0, completedBytes: 0, totalBytes: torrent.totalLength, speed: 0, eta: null, peers: 0, seeders: 0 }
+      this.setPhase('verifying')
+      this.hooks.onProgress(this.progress)
+      let lastAt = Date.now()
+      let lastBytes = 0
+      const run = verifyTorrent(torrent, dir, {
+        signal: abort.signal,
+        skip: (abs) => isUnder(abs, touched),
+        onProgress: (checked, total) => {
+          const now = Date.now()
+          if (now - lastAt < 500 && checked < total) return
+          const speed = this.eta.push(((checked - lastBytes) * 1000) / Math.max(now - lastAt, 1))
+          lastAt = now
+          lastBytes = checked
+          this.progress = {
+            fraction: total > 0 ? checked / total : 1,
+            completedBytes: checked,
+            totalBytes: total,
+            speed,
+            eta: this.eta.eta(total - checked),
+            peers: 0,
+            seeders: 0
+          }
+          this.hooks.onProgress(this.progress)
+        }
+      })
+      return { run, torrent, abort }
+    })
+    // a verificação leva minutos: fora da fila, para "Parar" e fechar o launcher responderem na hora
+    try {
+      const checks = await job.run
+      const bad = checks.flatMap((c, i) => (c === 'damaged' || c === 'missing' ? [i] : []))
+      this.repairCandidates = bad.map((i) => i + 1)
+      this.verifyResult = {
+        checkedAt: Date.now(),
+        files: checks.filter((c) => c !== 'pad' && c !== 'skipped').length,
+        damaged: checks.filter((c) => c === 'damaged').length,
+        missing: checks.filter((c) => c === 'missing').length,
+        skipped: checks.filter((c) => c === 'skipped').length,
+        repairBytes: bad.reduce((acc, i) => acc + job.torrent.files[i].length, 0),
+        sample: bad.slice(0, 5).map((i) => job.torrent.files[i].path)
+      }
+    } catch (err) {
+      if (!job.abort.signal.aborted) {
+        this.finishVerify()
+        throw new Error(t().download.verifyFailed((err as Error).message))
+      }
+    }
+    this.finishVerify()
+  }
+
+  private finishVerify(): void {
+    this.verifyAbort = null
+    this.progress = null
+    this.eta.reset()
+    this.setPhase('ready')
+    this.emitState()
+  }
+
+  /** Para a verificação; o jogo continua pronto, sem resultado. */
+  verifyCancel(): void {
+    this.verifyAbort?.abort()
+  }
+
+  /**
+   * Baixa de novo só os arquivos que a verificação achou errados (o aria2 confere os pedaços e busca os que
+   * falham) e, no fim, roda de novo todos os passos de instalação: eles podem ter mudado esses arquivos.
+   */
+  repair(): Promise<void> {
+    return this.enqueue(async () => {
+      if (this.phase !== 'ready' || this.repairCandidates.length === 0 || !this.verifyAvailable) {
+        throw new Error(t().download.repairUnavailable)
+      }
+      this.verifyResult = null
+      this.persist({ download: 'downloading', stepsDone: [], repairFiles: this.repairCandidates, lastProgress: null })
+      this.repairCandidates = []
+      this.progress = null
+      await this.addFromDisk(false)
+    })
+  }
+
+  /** Cancelar no meio do reparo: não apaga o jogo; solta o torrent e roda os passos de instalação de novo. */
+  private async stopRepair(): Promise<void> {
+    this.cancelling = true
+    this.stopPolling()
+    if (this.gid && this.aria.running) {
+      await this.rpc().call('aria2.forceRemove', this.gid).catch(() => undefined)
+      await this.rpc().call('aria2.removeDownloadResult', this.gid).catch(() => undefined)
+    }
+    this.gid = null
+    this.isMetadata = false
+    await this.aria.stop()
+    this.progress = null
+    this.error = null
+    this.userPaused = false
+    this.diskChecked = false
+    this.eta.reset()
+    this.persist({ download: 'complete', repairFiles: null })
+    this.cancelling = false
+    void this.runPostInstall()
   }
 
   async setSpeedLimit(kib: number): Promise<void> {
@@ -400,8 +560,8 @@ export class DownloadManager {
   play(): void {
     if (this.phase !== 'ready') throw new Error(t().download.notReady)
     if (!this.config.executable) throw new Error(t().download.exeNotConfigured)
-    const exe = resolve(this.installDir, this.config.executable)
-    if (!exe.startsWith(resolve(this.installDir) + sep)) throw new Error(t().download.exeInvalidPath)
+    const exe = resolve(this.gameDir, this.config.executable)
+    if (!exe.startsWith(resolve(this.gameDir) + sep)) throw new Error(t().download.exeInvalidPath)
     if (!existsSync(exe)) throw new Error(t().download.exeNotFound(exe))
     const child = spawn(exe, this.config.launchArgs, { cwd: dirname(exe), detached: true, stdio: 'ignore' })
     child.unref()
@@ -444,9 +604,16 @@ export class DownloadManager {
     this.userPaused = paused
     this.eta.reset()
     const rpc = await this.ensureAria()
-    const options = { dir, pause: paused ? 'true' : 'false' }
+    const options: Record<string, string> = { dir, pause: paused ? 'true' : 'false' }
 
-    const torrentFile = this.persisted.infoHash ? join(dir, `${this.persisted.infoHash}.torrent`) : null
+    const torrentFile = this.torrentPath
+    const repair = this.persisted.repairFiles
+    if (repair) {
+      if (!torrentFile || !existsSync(torrentFile)) throw new Error(t().download.repairUnavailable)
+      // reparo: o aria2 confere os pedaços que já estão no disco e baixa só os que falham, só destes arquivos
+      options['check-integrity'] = 'true'
+      options['select-file'] = repair.join(',')
+    }
     if (torrentFile && existsSync(torrentFile)) {
       const b64 = (await readFile(torrentFile)).toString('base64')
       this.gid = await rpc.call<string>('aria2.addTorrent', b64, [], options)
@@ -616,9 +783,34 @@ export class DownloadManager {
     this.gid = null
     if (this.progress) this.progress = { ...this.progress, fraction: 1, completedBytes: this.progress.totalBytes, speed: 0, eta: 0 }
     if (this.progress) this.hooks.onProgress(this.progress)
-    this.persist({ download: 'complete' })
+    this.persist({ download: 'complete', repairFiles: null })
     await this.aria.stop()
+    await this.detectGameDir(false)
     await this.runPostInstall()
+  }
+
+  /**
+   * Lê do .torrent se o aria2 baixou o jogo numa pasta própria (<escolhida>\<nome>) e grava como pasta do jogo.
+   * `migrate`: instalação de uma versão que ainda usava a pasta escolhida como {game}. Se o executável não está
+   * na pasta do torrent, os passos rodaram fora dela (extras soltos ao lado): roda todos de novo, já no lugar certo.
+   */
+  private async detectGameDir(migrate: boolean): Promise<void> {
+    let sub = ''
+    const file = this.torrentPath
+    if (file && existsSync(file)) {
+      try {
+        sub = parseTorrent(await readFile(file)).rootFolder ?? ''
+      } catch {
+        // .torrent ilegível: fica a pasta escolhida, como antes
+      }
+    }
+    // só vale se a pasta existe mesmo (o aria2 criou); senão o jogo está solto na escolhida
+    if (sub && !existsSync(join(this.installDir, sub))) sub = ''
+    const before = this.gameDir
+    this.persist({ gameSubdir: sub })
+    if (migrate && sub && this.gameDir !== before && !existsSync(join(this.gameDir, this.config.executable))) {
+      this.persist({ stepsDone: [] })
+    }
   }
 
   private runPostInstall(): Promise<void> {
@@ -638,7 +830,7 @@ export class DownloadManager {
     try {
       await runPipeline(
         loadSteps(),
-        { installDir: this.installDir, gameName: this.config.name, signal },
+        { installDir: this.gameDir, gameName: this.config.name, signal },
         new Set(this.persisted.stepsDone),
         (steps) => {
           this.steps = steps
@@ -660,7 +852,7 @@ export class DownloadManager {
   /** Sem plano para os passos: joga o que já está no disco, se der, e avisa; senão, erro com "tentar de novo". */
   private waitForPlan(): void {
     this.planWaiting = true
-    if (existsSync(join(this.installDir, this.config.executable))) {
+    if (existsSync(join(this.gameDir, this.config.executable))) {
       this.error = null
       this.setPhase('ready')
     } else {
