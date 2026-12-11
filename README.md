@@ -133,6 +133,8 @@ its SHA-256 and extracts it. On startup it then restarts on its own into the new
 is downloading or installing, a port is installing, or the window is minimized (you're playing): then it
 shows **Restart to update** and applies the update when you restart or close Ignite. A small PowerShell
 script waits for Ignite to exit, copies the new files over its folder and opens the new version.
+If GitHub refuses the check (60 requests per hour per computer without a login), Ignite finds the newest
+release from its page instead, and otherwise tries again when the limit resets.
 The `data` folder isn't in the package, so nothing of yours is touched. How to publish a version:
 [PUBLICAR-VERSAO.md](PUBLICAR-VERSAO.md).
 

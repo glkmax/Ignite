@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ReleaseInfo } from '../providers/releases'
-import { applyPowerShellArgs, applyScript, compareVersions, parseApplyResult, pickUpdate } from './plan'
+import { applyPowerShellArgs, applyScript, compareVersions, parseApplyResult, pickUpdate, tagFromReleaseUrl, webRelease } from './plan'
 
 const rel = (tag: string, names: string[], prerelease = false): ReleaseInfo => ({
   tag,
@@ -43,6 +43,21 @@ describe('qual release instalar', () => {
   })
   it('ignora a ordem da lista', () => {
     expect(pickUpdate([rel('v0.2.0', [zip('0.2.0')]), rel('v0.10.0', [zip('0.10.0')])], '0.1.0')?.version).toBe('0.10.0')
+  })
+})
+
+describe('sem a API (GitHub limitou as consultas)', () => {
+  it('a tag vem da página releases/latest; o zip e a soma, dos nomes de sempre', () => {
+    expect(tagFromReleaseUrl('https://github.com/glkmax/Ignite/releases/tag/v1.0.3', 'glkmax/Ignite')).toBe('v1.0.3')
+    // sem release ainda: o GitHub manda para a lista
+    expect(tagFromReleaseUrl('https://github.com/glkmax/Ignite/releases', 'glkmax/Ignite')).toBeNull()
+    expect(tagFromReleaseUrl('https://github.com/outro/Ignite/releases/tag/v9.0.0', 'glkmax/Ignite')).toBeNull()
+    const r = webRelease('glkmax/Ignite', 'v1.0.3')
+    const p = pickUpdate([r], '1.0.2')
+    expect(p?.version).toBe('1.0.3')
+    expect(p?.asset.url).toBe('https://github.com/glkmax/Ignite/releases/download/v1.0.3/IgniteLauncher-1.0.3-win-x64.zip')
+    expect(r.assets[1].name).toBe('IgniteLauncher-1.0.3-win-x64.zip.sha256')
+    expect(pickUpdate([r], '1.0.3')).toBeNull()
   })
 })
 

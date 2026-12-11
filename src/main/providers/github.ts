@@ -90,6 +90,39 @@ export async function fetchReleases(source: RepoSource, etag: string | null): Pr
   return { notModified: false, etag: res.headers.get('etag'), releases: mapGithubReleases(await res.json(), source.origin) }
 }
 
+/**
+ * Endereço final de github.com/<repo>/releases/latest: a página da release mais nova (estável). Não usa a API,
+ * então funciona quando o GitHub limitou as consultas deste computador.
+ */
+export function latestReleasePage(repo: string): Promise<string> {
+  if (!app.isPackaged && process.env.LAUNCHER_GITHUB_API) return Promise.reject(new Error('offline (testes)'))
+  // o net.fetch do Electron não diz para onde redirecionou (url vazia) e cancela o redirect manual: o
+  // net.request avisa o destino no evento "redirect"
+  return new Promise((resolve, reject) => {
+    const req = net.request({ url: `https://github.com/${repo}/releases/latest`, method: 'HEAD', redirect: 'manual' })
+    req.setHeader('User-Agent', 'game-launcher')
+    const timer = setTimeout(() => {
+      req.abort()
+      reject(new Error(t().portsConfig.net.noConnection(null)))
+    }, 15000)
+    req.on('redirect', (_status, _method, url) => {
+      clearTimeout(timer)
+      req.abort()
+      resolve(url)
+    })
+    // sem redirecionamento: o repositório não existe (404) ou não tem release
+    req.on('response', (res) => {
+      clearTimeout(timer)
+      reject(new Error(t().portsConfig.net.httpError(null, res.statusCode, repo)))
+    })
+    req.on('error', (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+    req.end()
+  })
+}
+
 /** Texto pequeno de uma release (o arquivo de somas SHA-256). */
 export async function fetchSmallText(url: string, source: RepoSource): Promise<string> {
   assertDownloadUrl(url, source)

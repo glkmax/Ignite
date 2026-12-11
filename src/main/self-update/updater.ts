@@ -7,7 +7,8 @@
  * andamento; senão fica o botão "Reiniciar e atualizar"). As consultas seguintes só avisam.
  *
  * Só roda no build empacotado. Em dev, os testes ligam com LAUNCHER_SELF_UPDATE=1 e fixam a versão
- * (LAUNCHER_SELF_VERSION) e a pasta a atualizar (LAUNCHER_SELF_DIR).
+ * (LAUNCHER_SELF_VERSION) e a pasta a atualizar (LAUNCHER_SELF_DIR); LAUNCHER_SELF_API_DOWN=1 finge a API
+ * recusando, para testar o caminho pela página da release.
  */
 import { spawn } from 'node:child_process'
 import { accessSync, constants, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -22,14 +23,26 @@ import { freeSpace } from '../disk'
 import { sha256File } from '../providers/checksum'
 import type { RepoSource } from '../providers/config'
 import { extractArchive } from '../providers/extract'
-import { downloadAsset, fetchReleases, fetchSmallText } from '../providers/github'
+import { downloadAsset, fetchReleases, fetchSmallText, latestReleasePage, RateLimitError } from '../providers/github'
 import { checksumFor, pickChecksumAsset, type ReleaseInfo } from '../providers/releases'
-import { applyPowerShellArgs, compareVersions, parseApplyResult, pickUpdate, UPDATE_EXE, UPDATE_REPO, type UpdatePick } from './plan'
+import {
+  applyPowerShellArgs,
+  compareVersions,
+  parseApplyResult,
+  pickUpdate,
+  tagFromReleaseUrl,
+  UPDATE_EXE,
+  UPDATE_REPO,
+  type UpdatePick,
+  webRelease
+} from './plan'
 
 const SOURCE: RepoSource = { kind: 'github', origin: 'https://github.com', path: UPDATE_REPO, web: `https://github.com/${UPDATE_REPO}` }
 
 /** depois, a cada 6 h com o launcher aberto (sem login, o GitHub dá 60 consultas por hora) */
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+/** consulta que falhou (sem rede, GitHub fora): tenta de novo antes das 6 h */
+const RETRY_MS = 15 * 60 * 1000
 
 const dev = (name: string): string | undefined => (!app.isPackaged ? process.env[name] : undefined)
 
@@ -60,6 +73,8 @@ export class SelfUpdater {
   private applying = false
   /** primeira consulta depois de abrir: a versão nova encontrada nela é aplicada na hora */
   private startup = true
+  /** quando conferir de novo, se a última consulta falhou (o GitHub diz quando o limite volta) */
+  private retryAt: number | null = null
 
   /**
    * `restartNow`: reinicia já para aplicar a versão baixada; devolve false se agora não dá (download
@@ -126,7 +141,8 @@ export class SelfUpdater {
 
   private schedule(): void {
     this.dispose()
-    this.timer = setTimeout(() => void this.check(), CHECK_EVERY_MS)
+    const wait = this.retryAt ? Math.max(30_000, Math.min(CHECK_EVERY_MS, this.retryAt - Date.now())) : CHECK_EVERY_MS
+    this.timer = setTimeout(() => void this.check(), wait)
   }
 
   /** Confere as releases e baixa a versão nova, se houver. Uma consulta por vez. */
@@ -147,7 +163,10 @@ export class SelfUpdater {
   private async run(): Promise<void> {
     if (this.status !== 'ready') this.set({ status: 'checking', error: null })
     let pick: UpdatePick | null
+    this.retryAt = null
     try {
+      // testes: a API recusando, como quando o GitHub limita as consultas
+      if (dev('LAUNCHER_SELF_API_DOWN') === '1') throw new Error('API (teste)')
       const r = await fetchReleases(SOURCE, this.etag)
       if (!r.notModified) {
         this.etag = r.etag
@@ -156,8 +175,16 @@ export class SelfUpdater {
       this.checkedAt = Date.now()
       pick = pickUpdate(this.releases, this.current)
     } catch (err) {
-      if (this.status !== 'ready') this.set({ status: 'error', error: t().update.failed((err as Error).message) })
-      return
+      // a API recusou (o limite de 60 consultas por hora sem login é do computador todo, e os ports também
+      // gastam): a página da release mais nova não gasta o limite e basta para achar a versão
+      try {
+        pick = await this.pickFromWeb()
+        this.checkedAt = Date.now()
+      } catch {
+        this.retryAt = err instanceof RateLimitError ? err.retryAt + 30_000 : Date.now() + RETRY_MS
+        if (this.status !== 'ready') this.set({ status: 'error', error: t().update.failed((err as Error).message) })
+        return
+      }
     }
     this.pageUrl = pick?.release.url ?? null
     if (!pick) {
@@ -177,6 +204,13 @@ export class SelfUpdater {
       this.fraction = null
       this.set({ status: 'error', error: t().update.failed((err as Error).message) })
     }
+  }
+
+  /** A release mais nova pela página do GitHub (sem a API). */
+  private async pickFromWeb(): Promise<UpdatePick | null> {
+    const tag = tagFromReleaseUrl(await latestReleasePage(UPDATE_REPO), UPDATE_REPO)
+    if (!tag) throw new Error('releases/latest')
+    return pickUpdate([webRelease(UPDATE_REPO, tag)], this.current)
   }
 
   private async download(pick: UpdatePick): Promise<void> {

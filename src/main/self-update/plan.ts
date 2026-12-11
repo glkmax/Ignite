@@ -43,6 +43,34 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
+/** A tag de uma página de release do GitHub (".../releases/tag/v1.0.3" → "v1.0.3"); null = não é uma. */
+export function tagFromReleaseUrl(url: string, repo: string): string | null {
+  const prefix = `https://github.com/${repo}/releases/tag/`.toLowerCase()
+  if (!url.toLowerCase().startsWith(prefix)) return null
+  const tag = url.slice(prefix.length)
+  return tag && !/[/?#]/.test(tag) ? decodeURIComponent(tag) : null
+}
+
+/**
+ * A release montada sem a API (quando o GitHub limita as consultas): os nomes dos arquivos são os que o
+ * electron-builder sempre gera, e o endereço de download do GitHub não gasta o limite. Tamanho
+ * desconhecido (0): vem do download.
+ */
+export function webRelease(repo: string, tag: string): ReleaseInfo {
+  const version = tag.replace(/^v/i, '')
+  const zip = UPDATE_ASSET.replace('*', version)
+  const base = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`
+  return {
+    tag,
+    name: tag,
+    publishedAt: '',
+    prerelease: false,
+    assets: [zip, `${zip}.sha256`].map((name) => ({ name, url: `${base}/${name}`, size: 0 })),
+    notes: '',
+    url: `https://github.com/${repo}/releases/tag/${encodeURIComponent(tag)}`
+  }
+}
+
 export interface UpdatePick {
   release: ReleaseInfo
   /** versão sem o "v" */
