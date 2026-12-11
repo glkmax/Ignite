@@ -33,6 +33,7 @@ export const en = {
     iconFile: 'must be the path of an image in the repository (.png, .jpg, .webp, .gif or .ico), like "launcher/icons/icon.png"',
     graphicsFile:
       'must be an .ini file inside the port ("{port}/data/7952987A/settings.ini") or in the port\'s own folder in AppData ("{localappdata}/my-port/data/settings.ini")',
+    optiscalerDir: 'must be the folder of the port\'s executable, relative to the port folder: "." or "bin"',
     idFormat: 'use only lowercase letters, numbers and hyphens (e.g. "provider-1")',
     idRepeated: (id: string) => `"${id}" is used more than once`,
     repoCount: 'use one repository or a list of 1 to 5',
@@ -129,6 +130,7 @@ export const ptBR: typeof en = {
     iconFile: 'precisa ser o caminho de uma imagem no repositório (.png, .jpg, .webp, .gif ou .ico), como "launcher/icons/icon.png"',
     graphicsFile:
       'precisa ser um arquivo .ini dentro do port ("{port}/data/7952987A/settings.ini") ou na pasta do port no AppData ("{localappdata}/meu-port/data/settings.ini")',
+    optiscalerDir: 'precisa ser a pasta do executável do port, relativa à pasta dele: "." ou "bin"',
     idFormat: 'use só letras minúsculas, números e hífen (ex.: "provider-1")',
     idRepeated: (id: string) => `"${id}" repetido`,
     repoCount: 'use um repositório ou uma lista de 1 a 5',

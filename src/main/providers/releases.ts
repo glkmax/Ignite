@@ -7,6 +7,8 @@ export interface ReleaseAsset {
   name: string
   url: string
   size: number
+  /** SHA-256 que o GitHub calcula do arquivo ("digest": "sha256:..."), em hexadecimal; ausente em releases antigas e no Gitea */
+  digest?: string
 }
 
 export interface ReleaseInfo {
@@ -40,7 +42,12 @@ export function mapGithubReleases(json: unknown, origin = 'https://github.com'):
       prerelease: r.prerelease === true,
       assets: assets
         .filter((a) => typeof a?.name === 'string' && typeof a?.browser_download_url === 'string')
-        .map((a) => ({ name: a.name as string, url: a.browser_download_url as string, size: typeof a.size === 'number' ? a.size : 0 })),
+        .map((a) => ({
+          name: a.name as string,
+          url: a.browser_download_url as string,
+          size: typeof a.size === 'number' ? a.size : 0,
+          ...(typeof a.digest === 'string' && /^sha256:[a-f0-9]{64}$/i.test(a.digest) ? { digest: a.digest.slice(7).toLowerCase() } : {})
+        })),
       notes: typeof r.body === 'string' ? r.body.slice(0, NOTES_MAX) : '',
       url: typeof r.html_url === 'string' && r.html_url.startsWith(`${origin}/`) ? r.html_url : null
     })

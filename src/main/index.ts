@@ -206,6 +206,9 @@ async function boot(): Promise<void> {
   })
   handle('provider:cancel', (id) => providers.cancel(str(id, 'provider')))
   handle('provider:uninstall', (id) => providers.uninstall(str(id, 'provider')).catch(() => undefined))
+  // o erro fica no port (estado), como no instalar
+  handle('optiscaler:install', (id) => providers.installOptiScaler(str(id, 'provider')).catch(() => undefined))
+  handle('optiscaler:remove', (id) => providers.removeOptiScaler(str(id, 'provider')).catch(() => undefined))
   handle('provider:openFolder', async (id) => {
     const err = await shell.openPath(providers.folderOf(str(id, 'provider')))
     if (err) throw new Error(err)

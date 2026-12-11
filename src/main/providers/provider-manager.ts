@@ -13,6 +13,7 @@ import type {
   GraphicsOption,
   GraphicsOverview,
   GraphicsProfileInfo,
+  OptiScalerInfo,
   ProviderInfo,
   ProvidersState,
   ProviderTask,
@@ -23,9 +24,21 @@ import type {
   SavesOverview,
   SaveSource
 } from '../../shared/ipc'
-import { expandAction, expandTokens, parseProvidersConfig, type ProviderAction, type ProviderConfig, type RepoRef, type RepoSource, type TokenContext } from './config'
+import { expandAction, expandTokens, parseProvidersConfig, parseRepo, type ProviderAction, type ProviderConfig, type RepoRef, type RepoSource, type TokenContext } from './config'
 import { displayPath, replaceDir, SaveStore, summarize } from './saves'
-import { extractInto } from './extract'
+import { extractArchive, extractInto, listFiles } from './extract'
+import {
+  applyOpti,
+  OPTISCALER_ASSET,
+  OPTISCALER_INI,
+  OPTISCALER_PROXY,
+  OPTISCALER_REPO,
+  optiConflicts,
+  planOpti,
+  readOptiManifest,
+  removeOpti,
+  writeOptiManifest
+} from './optiscaler'
 import { downloadAsset, fetchPortIcon, fetchReleases, fetchSmallText, RateLimitError } from './github'
 import { sha256File } from './checksum'
 import type { GpuVendor } from './gpu'
@@ -98,6 +111,9 @@ export interface ProviderHooks {
   gameReady(): boolean
   onChange(): void
 }
+
+/** Repositório do OptiScaler: consultado como os dos ports (mesmo cache, ETag e limite do GitHub). */
+const OPTI: RepoRef = { key: OPTISCALER_REPO, source: parseRepo(OPTISCALER_REPO)!.source }
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 /**
@@ -379,7 +395,8 @@ export class ProviderManager {
         releasesError: releases.length ? null : (c.sources.map((s) => this.releaseErrors.get(s.key)).find(Boolean) ?? null),
         fetching: c.sources.some((s) => this.fetching.has(s.key)),
         checkedAt: this.cache[this.active(c).key]?.fetchedAt ?? null,
-        portwatch: null
+        portwatch: null,
+        optiscaler: this.optiInfo(c, installed !== null)
       }
     })
     // PortWatch: % na corrida e FPS com a placa deste PC; o recomendado é escolhido entre os ports da lista
@@ -500,7 +517,9 @@ export class ProviderManager {
     this.checking = true
     this.emit(true)
     const sel = this.selectedId
-    await this.refresh(this.configs.filter((c) => this.installedOf(c.id) || c.id === sel))
+    // o OptiScaler só é consultado se algum port instalado o oferece (para saber se há versão nova)
+    const opti = this.configs.some((c) => c.optiscaler !== null && this.installedOf(c.id))
+    await Promise.all([this.refresh(this.configs.filter((c) => this.installedOf(c.id) || c.id === sel)), opti ? this.fetchRepos([OPTI.key]) : null])
     this.checking = false
     this.lastCheckAt = Date.now()
     this.emit(true)
@@ -538,7 +557,7 @@ export class ProviderManager {
     const worker = async (): Promise<void> => {
       for (let repo = queue.shift(); repo; repo = queue.shift()) {
         try {
-          const source = this.configs.flatMap((c) => c.sources).find((s) => s.key === repo)?.source
+          const source = repo === OPTI.key ? OPTI.source : this.configs.flatMap((c) => c.sources).find((s) => s.key === repo)?.source
           if (!source) continue
           const r = await fetchReleases(source, this.cache[repo]?.etag ?? null)
           const prev = this.cache[repo]
@@ -1110,6 +1129,9 @@ export class ProviderManager {
         this.setTask(id, { kind: 'remove', fraction: total ? done / total : null, done, total, tag: null })
       })
       await rm(this.manifestFile(id), { force: true })
+      // o OptiScaler saiu junto com a pasta
+      await rm(this.optiManifestFile(id), { force: true })
+      this.optiManifests.delete(id)
       const installed = { ...this.persisted.installed }
       delete installed[id]
       this.save({ installed })
@@ -1125,6 +1147,135 @@ export class ProviderManager {
   folderOf(id: string): string {
     this.config(id)
     return this.portDir(id)
+  }
+
+  // ---------- OptiScaler ----------
+
+  /** manifesto do OptiScaler de cada port (lido uma vez; undefined = ainda não lido) */
+  private readonly optiManifests = new Map<string, ReturnType<typeof readOptiManifest>>()
+
+  private optiManifestFile(id: string): string {
+    return join(app.getPath('userData'), 'ports-arquivos', `${id}.optiscaler.json`)
+  }
+
+  private optiManifest(id: string): ReturnType<typeof readOptiManifest> {
+    if (!this.optiManifests.has(id)) this.optiManifests.set(id, readOptiManifest(this.optiManifestFile(id)))
+    return this.optiManifests.get(id) ?? null
+  }
+
+  /** Pasta do executável do port, onde o OptiScaler fica. */
+  private optiDir(c: ProviderConfig): string {
+    const port = this.portDir(c.id)
+    const dir = resolve(port, c.optiscaler ?? '')
+    if (dir !== resolve(port) && !isInside(dir, port)) throw new Error(t().portsMain.optiDirOutside(c.name))
+    return dir
+  }
+
+  /** Releases do OptiScaler com o pacote .7z, só as estáveis. */
+  private optiReleases(): ReleaseInfo[] {
+    return (this.cache[OPTI.key]?.releases ?? []).filter((r) => !r.prerelease && pickAsset(r, OPTISCALER_ASSET))
+  }
+
+  private optiInfo(c: ProviderConfig, installed: boolean): OptiScalerInfo | null {
+    if (c.optiscaler === null) return null
+    const latest = this.optiReleases()[0] ?? null
+    let mine: ReturnType<typeof readOptiManifest> = null
+    let manual = false
+    if (installed) {
+      const dir = this.optiDir(c)
+      // apagado por fora (ou a pasta do port trocou): deixa de contar
+      mine = existsSync(join(dir, OPTISCALER_PROXY)) ? this.optiManifest(c.id) : null
+      manual = !mine && existsSync(join(dir, OPTISCALER_INI))
+    }
+    return {
+      installedTag: mine?.tag ?? null,
+      manual,
+      latestTag: latest?.tag ?? null,
+      size: latest ? (pickAsset(latest, OPTISCALER_ASSET)?.size ?? null) : null,
+      updateAvailable: !!mine && !!latest && latest.tag !== mine.tag && latest.publishedAt > mine.publishedAt
+    }
+  }
+
+  /**
+   * Baixa o OptiScaler mais novo e põe ao lado do executável do port (OptiScaler.dll → dxgi.dll). Também
+   * atualiza: troca os arquivos da versão anterior e deixa o OptiScaler.ini do jogador.
+   */
+  async installOptiScaler(id: string): Promise<void> {
+    const c = this.config(id)
+    if (c.optiscaler === null) throw new Error(t().portsMain.optiNotSupported(c.name))
+    if (!this.installedOf(id)) throw new Error(t().portsMain.installFirst(c.name))
+    if (this.tasks.has(id)) throw new Error(t().portsMain.waitTask)
+    this.errors.delete(id)
+    const tmpDir = join(this.portsDir, '.tmp')
+    const archive = join(tmpDir, `${id}-optiscaler-${Date.now()}.7z`)
+    const staging = join(tmpDir, `${id}-optiscaler`)
+    const abort = new AbortController()
+    try {
+      if (this.optiReleases().length === 0) await this.fetchRepos([OPTI.key])
+      const release = this.optiReleases()[0]
+      if (!release) throw new Error(this.releaseErrors.get(OPTI.key) ?? t().portsMain.optiNoRelease)
+      const asset = pickAsset(release, OPTISCALER_ASSET)!
+      const label = `OptiScaler ${release.tag}`
+      const needed = asset.size * 3
+      const free = needed > 0 ? await freeSpace(this.portsDir) : null
+      if (free !== null && free < needed) throw new Error(t().portsMain.lowSpace(label, formatBytes(asset.size), formatBytes(needed), formatBytes(free)))
+
+      this.aborts.set(id, abort)
+      await mkdir(tmpDir, { recursive: true })
+      this.setTask(id, { kind: 'download', fraction: 0, done: 0, total: asset.size, tag: label })
+      await downloadAsset(
+        asset.url,
+        OPTI.source,
+        archive,
+        asset.size,
+        (p) => this.setTask(id, { kind: 'download', fraction: p.total ? p.done / p.total : null, done: p.done, total: p.total, tag: label }),
+        abort.signal
+      )
+      this.aborts.delete(id)
+      this.setTask(id, { kind: 'extract', fraction: null, done: 0, total: 0, tag: label })
+      // a release do OptiScaler não publica arquivo de somas: vale o SHA-256 que o GitHub lista para o arquivo
+      if (asset.digest && (await sha256File(archive)) !== asset.digest) throw new Error(t().portsMain.optiChecksum(release.tag))
+      const root = await extractArchive(archive, staging)
+      const plan = planOpti(await listFiles(root))
+      if (!plan) throw new Error(t().portsMain.optiNotPackage)
+      const dir = this.optiDir(c)
+      const previous = this.optiManifest(id)
+      const manual = !previous && existsSync(join(dir, OPTISCALER_INI))
+      const clash = optiConflicts(plan, (f) => existsSync(join(dir, f)), previous?.files ?? [], manual)
+      if (clash.length) throw new Error(t().portsMain.optiConflict(c.name, clash))
+      const files = await applyOpti(root, dir, plan, previous?.files ?? [])
+      const manifest = { tag: release.tag, publishedAt: release.publishedAt, files }
+      await writeOptiManifest(this.optiManifestFile(id), manifest)
+      this.optiManifests.set(id, manifest)
+    } catch (err) {
+      this.errors.set(id, (err as Error).message)
+      throw err
+    } finally {
+      this.aborts.delete(id)
+      await rm(archive, { force: true }).catch(() => undefined)
+      await rm(staging, { recursive: true, force: true }).catch(() => undefined)
+      this.setTask(id, null)
+    }
+  }
+
+  /** Apaga do port o que o launcher pôs do OptiScaler (o port volta a abrir sem ele). */
+  async removeOptiScaler(id: string): Promise<void> {
+    const c = this.config(id)
+    if (this.tasks.has(id)) throw new Error(t().portsMain.waitTask)
+    const manifest = this.optiManifest(id)
+    if (!manifest) throw new Error(t().portsMain.optiNotInstalled(c.name))
+    this.errors.delete(id)
+    this.setTask(id, { kind: 'remove', fraction: null, done: 0, total: 0, tag: 'OptiScaler' })
+    try {
+      await removeOpti(this.optiDir(c), manifest.files)
+      await rm(this.optiManifestFile(id), { force: true })
+      this.optiManifests.set(id, null)
+    } catch (err) {
+      this.errors.set(id, t().portsMain.removeFailed((err as Error).message))
+      throw err
+    } finally {
+      this.setTask(id, null)
+    }
   }
 
   async play(option = 0): Promise<void> {

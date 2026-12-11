@@ -121,6 +121,22 @@ export interface ProviderInfo {
   iconKey: string | null
   /** null = o PortWatch não acompanha este port, ou os dados ainda não chegaram */
   portwatch: PortwatchStats | null
+  /** OptiScaler neste port; null = o providers.json não o oferece para ele */
+  optiscaler: OptiScalerInfo | null
+}
+
+/** O OptiScaler (github.com/optiscaler/OptiScaler) ao lado do executável de um port. */
+export interface OptiScalerInfo {
+  /** versão que o launcher pôs; null = não foi o launcher que instalou */
+  installedTag: string | null
+  /** há um OptiScaler.ini ao lado do executável que o launcher não pôs: instalado à mão */
+  manual: boolean
+  /** release mais nova com o pacote; null = ainda não consultada */
+  latestTag: string | null
+  /** tamanho do pacote da mais nova; null = não se sabe */
+  size: number | null
+  /** o launcher instalou e há versão mais nova */
+  updateAvailable: boolean
 }
 
 /** Resumo de uma pasta de saves. */
@@ -356,6 +372,10 @@ export interface InvokeMap {
   'provider:cancel': { args: [id: string]; ret: void }
   'provider:uninstall': { args: [id: string]; ret: void }
   'provider:openFolder': { args: [id: string]; ret: void }
+  /** baixa o OptiScaler mais novo e põe ao lado do executável do port (também atualiza) */
+  'optiscaler:install': { args: [id: string]; ret: void }
+  /** apaga do port o que o launcher pôs do OptiScaler */
+  'optiscaler:remove': { args: [id: string]; ret: void }
   'provider:check': { args: []; ret: void }
   /** a tela de ports está à vista: liga/desliga a verificação automática de versões */
   'provider:watch': { args: [on: boolean]; ret: void }
@@ -431,6 +451,8 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'provider:cancel',
   'provider:uninstall',
   'provider:openFolder',
+  'optiscaler:install',
+  'optiscaler:remove',
   'provider:check',
   'provider:watch',
   'provider:setPrerelease',

@@ -65,6 +65,17 @@ export const en = {
   stepFailed: (what: string, code: number, log: string) => `${what} failed (exit code ${code}). Details in ${log}`,
   removeFailed: (msg: string) => `Couldn't remove: ${msg}`,
 
+  // OptiScaler
+  optiNotSupported: (name: string) => `${name} doesn't offer OptiScaler.`,
+  optiNoRelease: "Couldn't find an OptiScaler release with the .7z package.",
+  optiNotPackage: "The downloaded file isn't the OptiScaler package (no OptiScaler.dll inside). Nothing was installed.",
+  optiChecksum: (tag: string) =>
+    `The downloaded OptiScaler ${tag} doesn't match the SHA-256 checksum GitHub lists for it. Nothing was installed; try again.`,
+  optiConflict: (name: string, files: string[]) =>
+    `OptiScaler would overwrite files of ${name}: ${files.join(', ')}. Nothing was installed.`,
+  optiNotInstalled: (name: string) => `The launcher didn't install OptiScaler in ${name}.`,
+  optiDirOutside: (name: string) => `The OptiScaler folder of ${name} must be inside the port folder.`,
+
   // jogar
   gameNotReady: "The game isn't ready yet.",
   pickProvider: 'Pick a provider.',
@@ -133,6 +144,16 @@ export const ptBR: typeof en = {
   setupStep: (name: string, step: number, total: number) => `Setup de ${name}${total > 1 ? ` (${step}/${total})` : ''}`,
   stepFailed: (what: string, code: number, log: string) => `${what} terminou com erro (código ${code}). Detalhes em ${log}`,
   removeFailed: (msg: string) => `Não consegui remover: ${msg}`,
+
+  optiNotSupported: (name: string) => `${name} não oferece o OptiScaler.`,
+  optiNoRelease: 'Não achei release do OptiScaler com o pacote .7z.',
+  optiNotPackage: 'O arquivo baixado não é o pacote do OptiScaler (não tem o OptiScaler.dll). Nada foi instalado.',
+  optiChecksum: (tag: string) =>
+    `O OptiScaler ${tag} baixado não confere com a soma SHA-256 que o GitHub lista para ele. Nada foi instalado; tente de novo.`,
+  optiConflict: (name: string, files: string[]) =>
+    `O OptiScaler sobrescreveria arquivos de ${name}: ${files.join(', ')}. Nada foi instalado.`,
+  optiNotInstalled: (name: string) => `O launcher não instalou o OptiScaler em ${name}.`,
+  optiDirOutside: (name: string) => `A pasta do OptiScaler de ${name} precisa ficar dentro da pasta do port.`,
 
   gameNotReady: 'O jogo ainda não está pronto.',
   pickProvider: 'Escolha um provider.',

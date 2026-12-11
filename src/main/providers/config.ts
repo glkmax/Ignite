@@ -106,6 +106,11 @@ export interface ProviderConfig {
    * null = não declarado (sem a aba Gráficos nem o perfil global)
    */
   graphics: string | null
+  /**
+   * pasta do executável do port, relativa à pasta dele ("" = a própria), onde o launcher põe o OptiScaler
+   * quando o jogador o habilita; null = o port não oferece OptiScaler
+   */
+  optiscaler: string | null
   /** roda em ordem depois de cada instalação/atualização (vazio = nada) */
   setup: ProviderAction[]
   /** roda em ordem, esperando terminar, toda vez antes de Jogar (ex.: reapontar a pasta do jogo) */
@@ -317,6 +322,18 @@ function parseGraphicsFile(v: unknown, where: string): string | null {
   return norm
 }
 
+/** Pasta do executável dentro do port ("." ou "bin"): relativa, sem "..", sem unidade nem barra no começo. */
+function parseOptiDir(v: unknown, where: string): string | null {
+  const s = str(v, where, false)
+  if (s === null) return null
+  const norm = s.trim().replaceAll('\\', '/').replace(/^\.\/+/, '').replace(/\/+$/, '')
+  if (norm === '.' || norm === '') return ''
+  const parts = norm.split('/')
+  if (/^[a-z]:/i.test(norm) || norm.startsWith('/') || parts.some((p) => p === '' || p === '.' || p === '..' || /[{}]/.test(p)))
+    fail(where, t().portsConfig.config.optiscalerDir)
+  return norm
+}
+
 /** Nomes de pasta vizinhas da de saves (sem barras); a de saves e o arquivo da cópia não valem. */
 function parseSavesWith(v: unknown, saves: unknown, where: string): string[] {
   if (v === undefined) return []
@@ -388,6 +405,7 @@ export function parseProvidersConfig(text: string): ProviderConfig[] {
       saves: parseSaves(o.saves, `${w}.saves`),
       savesWith: parseSavesWith(o.savesWith, o.saves, `${w}.savesWith`),
       graphics: parseGraphicsFile(o.graphics, `${w}.graphics`),
+      optiscaler: parseOptiDir(o.optiscaler, `${w}.optiscaler`),
       setup: parseActions(o.setup, `${w}.setup`, false),
       beforePlay: parseActions(o.beforePlay, `${w}.beforePlay`, false),
       play: parseActions(o.play, `${w}.play`, true)

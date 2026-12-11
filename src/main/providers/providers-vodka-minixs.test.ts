@@ -69,7 +69,9 @@ describe('provider VODKA (providers.json real)', () => {
     expect(vodka.setup).toEqual(vodka.beforePlay)
   })
   it('atualizar mantém configuração, saves, cache e runtimes baixados', () => {
-    for (const k of ['launcher-config.json', 'data', 'cache', 'D3D12', 'dlss', 'streamline', 'mfg', 'fsr']) expect(vodka.preserve).toContain(k)
+    for (const k of ['launcher-config.json', 'data', 'cache', 'D3D12', 'dlss', 'streamline', 'mfg', 'fsr', 'xess', 'dlss-int8']) expect(vodka.preserve).toContain(k)
+    // OptiScaler instalado à mão como proxy dxgi.dll ao lado do vodka.exe
+    for (const k of ['dxgi.dll', 'OptiScaler.ini']) expect(vodka.preserve).toContain(k)
     // saves na pasta do launcher do VODKA fora do modo portátil (%APPDATA%\app.skuza.vodka): os mesmos de quem já jogava nele
     expect(vodka.saves).toBe('{appdata}/app.skuza.vodka/data/7952987A/saves')
   })

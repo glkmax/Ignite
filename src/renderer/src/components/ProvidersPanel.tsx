@@ -1169,6 +1169,54 @@ function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; u
   )
 }
 
+/**
+ * OptiScaler no port (só nos que o providers.json oferece, e já instalados): habilitar baixa a release oficial
+ * e põe ao lado do executável; remover apaga só o que o launcher pôs.
+ */
+function OptiScalerLine({ p }: { p: ProviderInfo }): React.JSX.Element | null {
+  const act = useLauncher((s) => s.act)
+  const t = useT().providers
+  const o = p.optiscaler
+  if (!o || !p.installed) return null
+  const busy = p.task !== null
+  const size = o.size ? ` · ${formatBytes(o.size)}` : ''
+  return (
+    <div className="portwatch optiscaler" aria-label="OptiScaler">
+      <p className="portwatch__item" title={o.manual && !o.installedTag ? t.optiManualTip : t.optiTip}>
+        <span className="rotulo">OptiScaler</span>
+        <strong className="portwatch__valor">{o.installedTag ? t.optiOn(o.installedTag) : o.manual ? t.optiManual : t.optiOff}</strong>
+      </p>
+      {!busy && !o.installedTag && (
+        <button className="botao-texto" onClick={() => void act('optiscaler:install', p.id)} title={o.manual ? t.optiManualTip : t.optiTip}>
+          <Download size={16} strokeWidth={2} aria-hidden="true" /> {o.manual ? t.optiTakeOver : t.optiEnable}
+          {size}
+        </button>
+      )}
+      {!busy && o.installedTag && o.updateAvailable && o.latestTag && (
+        <button className="botao-texto" onClick={() => void act('optiscaler:install', p.id)}>
+          <ArrowUpCircle size={16} strokeWidth={2} aria-hidden="true" /> {t.optiUpdate(o.latestTag)}
+          {size}
+        </button>
+      )}
+      {!busy && o.installedTag && (
+        <ConfirmButton
+          label={t.optiRemove}
+          armedLabel={t.optiRemoveArmed}
+          icon={<Trash2 size={16} strokeWidth={2} aria-hidden="true" />}
+          onConfirm={() => void act('optiscaler:remove', p.id)}
+        />
+      )}
+      <button
+        className="botao-texto portwatch__link"
+        onClick={() => void act('shell:openLink', 'https://github.com/optiscaler/OptiScaler/wiki')}
+        title={t.optiPageTip}
+      >
+        <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.optiPage}
+      </button>
+    </div>
+  )
+}
+
 function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void; pcGpu: string | null; portwatchUrl: string | null }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const [chosen] = useChosen(p, showPrerelease)
@@ -1221,6 +1269,7 @@ function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: Pro
       )}
       {p.description && <p className="ficha__descricao">{p.description}</p>}
       <PortwatchLine p={p} gpu={pcGpu} url={portwatchUrl} />
+      <OptiScalerLine p={p} />
 
       <Secoes p={p} showPrerelease={showPrerelease} aba={aba} setAba={setAba} />
 

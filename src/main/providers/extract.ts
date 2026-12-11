@@ -43,7 +43,7 @@ export function makePreserveFilter(target: string, preserve: string[]): (src: st
 }
 
 /** Arquivos (não pastas) dentro de `root`, relativos e com "/". */
-async function listFiles(root: string, base = root): Promise<string[]> {
+export async function listFiles(root: string, base = root): Promise<string[]> {
   const out: string[] = []
   for (const e of await readdir(root, { withFileTypes: true })) {
     const p = join(root, e.name)

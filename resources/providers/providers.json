@@ -276,6 +276,7 @@
         "cache",
         "logs"
       ],
+      "optiscaler": "bin",
       "saves": "{port}/data/7952987A/saves",
       "graphics": "{port}/data/7952987A/settings.ini",
       "setup": [
@@ -346,10 +347,15 @@
         "fsr",
         "streamline",
         "mfg",
+        "xess",
+        "dlss-int8",
         "SDL3.dll",
         "mods",
-        "ultrawide"
+        "ultrawide",
+        "dxgi.dll",
+        "OptiScaler.ini"
       ],
+      "optiscaler": ".",
       "saves": "{appdata}/app.skuza.vodka/data/7952987A/saves",
       "graphics": "{appdata}/app.skuza.vodka/data/7952987A/settings.ini",
       "setup": [
