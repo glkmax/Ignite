@@ -1,18 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { ExternalLink, FolderOpen, Unlink, X } from 'lucide-react'
-import { isLocalePref, LOCALES, type Messages } from '@shared/i18n'
+import { isLocalePref, LOCALES } from '@shared/i18n'
 import type { LauncherState } from '@shared/ipc'
 import { useLauncher, useT } from '../store/launcher'
+import { SpeedLimitSelect } from './SpeedLimitSelect'
 import { UpdateSection } from './UpdateSection'
-
-const limits = (t: Messages): { kib: number; label: string }[] => [
-  { kib: 0, label: t.launcher.noLimit },
-  { kib: 1024, label: '1 MB/s' },
-  { kib: 5 * 1024, label: '5 MB/s' },
-  { kib: 10 * 1024, label: '10 MB/s' },
-  { kib: 25 * 1024, label: '25 MB/s' },
-  { kib: 50 * 1024, label: '50 MB/s' }
-]
 
 /** O alvo da tecla está num select com a lista aberta? */
 function inOpenSelect(target: EventTarget | null): boolean {
@@ -111,19 +103,7 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
           <label className="rotulo" htmlFor="limite">
             {t.launcher.speedLimit}
           </label>
-          <select
-            id="limite"
-            className="campo"
-            value={state.speedLimitKiB}
-            onChange={(e) => void act('download:setSpeedLimit', Number(e.target.value))}
-          >
-            {limits(t).some((l) => l.kib === state.speedLimitKiB) ? null : <option value={state.speedLimitKiB}>{state.speedLimitKiB} KB/s</option>}
-            {limits(t).map((l) => (
-              <option key={l.kib} value={l.kib}>
-                {l.label}
-              </option>
-            ))}
-          </select>
+          <SpeedLimitSelect id="limite" value={state.speedLimitKiB} />
           <p className="nota">{t.launcher.speedLimitNote}</p>
         </section>
 

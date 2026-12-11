@@ -92,6 +92,10 @@ Tema: **só escuro, por decisão.** O céu é o palco; tema claro apagaria o wal
   "Padrão" ao lado devolve a escolha ao port.
 - **Painel de comando (`.comando`):** vidro, borda rosa 1px, raio 14px. Único painel da tela.
 - **Instrumento:** rótulo + valor 16px tabular. Quatro lado a lado: velocidade, restante, baixado, conexões.
+  Enquanto há download por fazer (antes de instalar, baixando, pausado, erro), o **limite de download** é o 5º
+  instrumento: rótulo "Limite" e o select pílula de 44px (o mesmo valor dos Ajustes; padrão "Sem limite").
+  Com ele, a goteira cai para 16px, "Baixado" mostra só o que já veio (o total no título) e, com o centro
+  abaixo de 540px (janela perto de 1024), Conexões sai da linha. A barra não muda de altura.
 - **Progresso (`ProgressTimeline`):** pílula de 10px; o gradiente fica parado e é revelado por `clip-path`
   (a cor diz onde o download está); cabeça redonda creme com glow; pronto = verde-água. Indeterminado = varredura.
 - **Barra de título:** logo de contorno a 18px (tamanho em que fica nítido) + nome em rosa, +0,3em;

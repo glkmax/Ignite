@@ -211,6 +211,13 @@ test('com magnet de teste fica pronto para baixar e abre a gaveta', async () => 
   // magnet sem xl: mostra a estimativa do game.config, marcada como aproximada
   await expect(page.locator('.instrumento', { hasText: 'Jogo' })).toContainText('~208 GB')
   await expect(page.locator('.subtitulo')).toContainText('cerca de 208 GB só do jogo')
+  // limite de download na própria barra: começa sem limite e é o mesmo valor dos Ajustes
+  const limite = page.locator('#limite-download')
+  await expect(limite).toHaveValue('0')
+  await limite.selectOption('10240')
+  await expect(page.locator('#limite')).toHaveValue('10240')
+  await limite.selectOption('0')
+  await expect(page.locator('#limite')).toHaveValue('0')
   await page.screenshot({ path: 'test-results/idle.png' })
   await page.getByRole('button', { name: 'Configurações' }).click()
   await expect(page.locator('.gaveta')).toHaveAttribute('data-aberta', 'true')

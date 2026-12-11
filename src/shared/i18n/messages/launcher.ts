@@ -52,6 +52,8 @@ export const en = {
   portsFolderSubdirs: 'Each provider gets its own subfolder.',
   portsFolderDefault: 'Default: a "ports" folder next to the launcher. You\'ll be asked before the first Install.',
   speedLimit: 'Download speed limit',
+  /** rótulo curto do 5º instrumento da barra de download */
+  limit: 'Limit',
   noLimit: 'No limit',
   speedLimitNote: 'Applies right away, even mid-download.',
   credits: 'Credits',
@@ -114,6 +116,7 @@ export const ptBR: typeof en = {
   portsFolderSubdirs: 'Cada provider fica numa subpasta com o nome dele.',
   portsFolderDefault: 'Padrão: pasta "ports" ao lado do launcher. Pergunta antes do primeiro Instalar.',
   speedLimit: 'Limite de download',
+  limit: 'Limite',
   noLimit: 'Sem limite',
   speedLimitNote: 'Vale na hora, inclusive com o download em andamento.',
   credits: 'Créditos',

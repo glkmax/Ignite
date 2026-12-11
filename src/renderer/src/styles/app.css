@@ -265,6 +265,7 @@ p {
   margin-left: var(--e-meio);
 }
 .comando__centro {
+  container: centro / inline-size;
   grid-column: 4 / span 6;
   display: flex;
   flex-direction: column;
@@ -299,6 +300,35 @@ p {
   font-weight: 500;
   color: var(--tinta);
   white-space: nowrap;
+}
+
+/*
+ * Limite de download como 5º instrumento (só enquanto há download por fazer). O select tem o alvo de 44px;
+ * com ele na linha, todos os valores ganham a mesma altura e ficam centrados, alinhados ao texto do select.
+ */
+.instrumentos[data-com-limite] {
+  grid-template-columns: repeat(5, minmax(0, auto));
+  column-gap: var(--e-2);
+}
+/* centro estreito (janela perto de 1024px): cinco não cabem; Conexões, o dado de menos peso, sai da linha */
+@container centro (max-width: 539px) {
+  .instrumentos[data-com-limite] {
+    grid-template-columns: repeat(4, minmax(0, auto));
+  }
+  .instrumentos[data-com-limite] .instrumento--conexoes {
+    display: none;
+  }
+}
+.instrumentos[data-com-limite] .instrumento__valor {
+  min-height: var(--alvo);
+  display: flex;
+  align-items: center;
+}
+/* pílula enxuta: o texto no tamanho dos valores, menos ar dos lados (a linha tem cinco colunas a 1024px) */
+.instrumento .campo {
+  padding: 0 var(--e-1) 0 var(--e-2);
+  font-size: var(--t-corpo);
+  font-weight: 500;
 }
 
 /* passos pós-download */

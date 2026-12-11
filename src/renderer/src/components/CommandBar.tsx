@@ -4,6 +4,7 @@ import { formatBytes, formatEta, formatPercent, formatSpeed } from '@shared/form
 import type { LauncherState, Phase, ProgressInfo, StepInfo } from '@shared/ipc'
 import { useLauncher, useT } from '../store/launcher'
 import { ProgressTimeline } from './ProgressTimeline'
+import { SpeedLimitSelect } from './SpeedLimitSelect'
 import { Tabular } from './Tabular'
 
 function stepsFraction(steps: StepInfo[]): number {
@@ -18,9 +19,9 @@ function shownFraction(phase: Phase, progress: ProgressInfo | null, steps: StepI
   return progress?.fraction ?? 0
 }
 
-function Instrument({ label, value }: { label: string; value: string }): React.JSX.Element {
+function Instrument({ label, value, title, className }: { label: string; value: string; title?: string; className?: string }): React.JSX.Element {
   return (
-    <div className="instrumento">
+    <div className={className ? `instrumento ${className}` : 'instrumento'} title={title}>
       <span className="rotulo">{label}</span>
       <span className="instrumento__valor num">
         <Tabular text={value} />
@@ -34,24 +35,45 @@ function sizeText(size: LauncherState['size']): string {
   return `${size.exact ? '' : '~'}${formatBytes(size.bytes)}`
 }
 
-function Instruments({ phase, progress, size }: { phase: Phase; progress: ProgressInfo | null; size: LauncherState['size'] }): React.JSX.Element {
+/** Enquanto há download por fazer, o limite aparece como 5º instrumento (o mesmo valor dos Ajustes). */
+const LIMIT_PHASES: Phase[] = ['idle', 'resolving', 'downloading', 'paused', 'error']
+
+function Instruments({ phase, progress, state }: { phase: Phase; progress: ProgressInfo | null; state: LauncherState }): React.JSX.Element {
   const active = phase === 'downloading'
   const started = progress !== null && progress.totalBytes > 0
+  const withLimit = LIMIT_PHASES.includes(phase)
+  const size = state.size
   const t = useT()
   return (
-    <div className="instrumentos">
+    <div className="instrumentos" data-com-limite={withLimit || undefined}>
       <Instrument label={t.launcher.speed} value={active && progress ? formatSpeed(progress.speed) : '—'} />
       <Instrument label={t.launcher.remaining} value={active && progress ? formatEta(progress.eta) : '—'} />
       {/* antes de baixar: o tamanho (estimado com ~, ou exato); depois: quanto já veio */}
       {started ? (
+        // com o limite na linha, só o que já veio (o total fica no título e no percentual): cinco não cabem
         <Instrument
           label={t.launcher.downloaded}
-          value={t.launcher.downloadedOf(formatBytes(progress.completedBytes), formatBytes(progress.totalBytes))}
+          value={
+            withLimit
+              ? formatBytes(progress.completedBytes)
+              : t.launcher.downloadedOf(formatBytes(progress.completedBytes), formatBytes(progress.totalBytes))
+          }
+          title={t.launcher.downloadedOf(formatBytes(progress.completedBytes), formatBytes(progress.totalBytes))}
         />
       ) : (
         <Instrument label={t.launcher.game} value={sizeText(size)} />
       )}
-      <Instrument label={t.launcher.connections} value={active && progress ? `${progress.peers}` : '—'} />
+      <Instrument className="instrumento--conexoes" label={t.launcher.connections} value={active && progress ? `${progress.peers}` : '—'} />
+      {withLimit && (
+        <div className="instrumento">
+          <label className="rotulo" htmlFor="limite-download">
+            {t.launcher.limit}
+          </label>
+          <span className="instrumento__valor">
+            <SpeedLimitSelect id="limite-download" value={state.speedLimitKiB} />
+          </span>
+        </div>
+      )}
     </div>
   )
 }
@@ -206,7 +228,7 @@ export function CommandBar({ state }: { state: LauncherState }): React.JSX.Eleme
       </div>
 
       <div className="comando__centro">
-        {phase === 'postInstall' ? <Steps steps={steps} /> : <Instruments phase={phase} progress={progress} size={state.size} />}
+        {phase === 'postInstall' ? <Steps steps={steps} /> : <Instruments phase={phase} progress={progress} state={state} />}
         <ProgressTimeline fraction={fraction} indeterminate={phase === 'resolving'} label={t.launcher.progressAria(t.launcher.phase[phase])} />
       </div>
 
