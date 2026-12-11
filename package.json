@@ -1,7 +1,7 @@
 {
   "name": "game-launcher",
   "productName": "Ignite",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Portable Windows launcher that installs the game, manages its PC ports from GitHub releases and updates itself. An indexer and download automator only: it hosts, stores and shares no game files; downloads are at the user's own risk.",
   "homepage": "https://ignite-pc.vercel.app/",
   "private": true,
