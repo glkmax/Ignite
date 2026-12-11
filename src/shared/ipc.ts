@@ -237,8 +237,11 @@ export interface GraphicsOption {
 export interface GraphicsSkip {
   key: string
   value: string
-  /** missing = o port não tem; value = não aceita o valor; launcher = o launcher do port não deixa agora */
-  reason: 'missing' | 'value' | 'launcher'
+  /**
+   * missing = o port não tem; value = não aceita o valor; launcher = o launcher do port não deixa agora;
+   * optiscaler = frame generation, que fica desligado no port enquanto o OptiScaler estiver nele
+   */
+  reason: 'missing' | 'value' | 'launcher' | 'optiscaler'
   /** nome da opção (no port, ou no port de onde veio o perfil quando este não a tem) */
   label?: string
 }

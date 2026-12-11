@@ -112,6 +112,9 @@ export interface ProviderHooks {
   onChange(): void
 }
 
+/** opções de frame generation do port (o Clancy junta as duas em frame_generation, ex.: "dlss 3x") */
+const FRAME_GEN_KEYS = ['frame_generation', 'frame_generator'] as const
+
 /** Repositório do OptiScaler: consultado como os dos ports (mesmo cache, ETag e limite do GitHub). */
 const OPTI: RepoRef = { key: OPTISCALER_REPO, source: parseRepo(OPTISCALER_REPO)!.source }
 
@@ -704,7 +707,7 @@ export class ProviderManager {
     if (!file) throw new Error(t().portsMain.noGraphicsFile(c.name))
     const read = this.installedOf(id) ? await this.readPortGraphics(c, file) : null
     const g = read && { ...read, options: this.withPortLauncher(c, read.options) }
-    const p = g && this.graphicsProfile ? this.planProfile(this.profileFor(c, this.graphicsProfile), g.options) : null
+    const p = g && this.graphicsProfile ? this.planProfile(c, this.profileFor(c, this.graphicsProfile), g.options) : null
     const roots = windowsFolders()
     return {
       path: displayPath(file, this.portDir(id), { LOCALAPPDATA: roots.localappdata, APPDATA: roots.appdata }),
@@ -746,7 +749,7 @@ export class ProviderManager {
   async applyGraphicsProfile(id: string): Promise<GraphicsApplyResult> {
     if (!this.graphicsProfile) throw new Error(t().portsMain.noGraphicsProfile)
     const { c, file, text, options } = await this.requireGraphics(id)
-    const p = this.planProfile(this.profileFor(c, this.graphicsProfile), options)
+    const p = this.planProfile(c, this.profileFor(c, this.graphicsProfile), options)
     const byKey = new Map(options.map((o) => [o.key, o]))
     const inFile: Record<string, string> = {}
     let changed = 0
@@ -771,9 +774,20 @@ export class ProviderManager {
     return { applied: p.applied.length, changed, skipped: p.skipped }
   }
 
-  /** plan() com o nome que o port de origem dá às opções que este port não tem. */
-  private planProfile(profile: GraphicsProfile, options: GraphicsOption[]): ReturnType<typeof plan> {
+  /**
+   * plan() com o nome que o port de origem dá às opções que este port não tem. Com o OptiScaler no port, o
+   * frame generation do perfil fica de fora: o do port tem de continuar desligado (o OptiScaler faz o dele).
+   */
+  private planProfile(c: ProviderConfig, profile: GraphicsProfile, options: GraphicsOption[]): ReturnType<typeof plan> {
     const p = plan(profile.values, options)
+    if (this.optiActive(c)) {
+      for (const key of FRAME_GEN_KEYS) {
+        if (!(key in p.set)) continue
+        p.skipped.push({ key, value: p.set[key], reason: 'optiscaler', label: options.find((o) => o.key === key)?.label })
+        delete p.set[key]
+        p.applied = p.applied.filter((k) => k !== key)
+      }
+    }
     for (const s of p.skipped) s.label ??= profile.labels[s.key]
     return p
   }
@@ -1196,6 +1210,46 @@ export class ProviderManager {
     }
   }
 
+  /** O OptiScaler está no port (posto pelo launcher ou à mão): o dxgi.dll e o manifesto ou o OptiScaler.ini. */
+  private optiActive(c: ProviderConfig): boolean {
+    if (c.optiscaler === null || !this.installedOf(c.id)) return false
+    try {
+      const dir = this.optiDir(c)
+      return existsSync(join(dir, OPTISCALER_PROXY)) && (this.optiManifest(c.id) !== null || existsSync(join(dir, OPTISCALER_INI)))
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Desliga o frame generation do próprio port: com o do OptiScaler junto, o jogo pode travar ou nem abrir.
+   * No Clancy vai no launcher.ini (o Jogar regrava o settings.ini a partir dele); nos outros, no settings.ini
+   * dos gráficos, se o port já o criou (sem ele, o port abre com o padrão). Nunca impede a instalação: o que
+   * não deu fica no log do port.
+   */
+  private async portFrameGenOff(c: ProviderConfig): Promise<void> {
+    let line: string
+    try {
+      if (this.isClancy(c)) {
+        line = setClancyLauncherOption(this.portDir(c.id), 'frame_generation', 'off') ? 'launcher.ini frame_generation = off' : 'already off'
+      } else {
+        const file = this.graphicsFile(c)
+        const g = file ? await this.readPortGraphics(c, file) : null
+        const o = g?.options.find((x) => x.key === 'frame_generation')
+        const v = o ? accepted(o, 'off') : null
+        if (!file || !g || !o || v === null) line = 'no frame_generation option to turn off'
+        else if (o.value === v) line = 'already off'
+        else {
+          await writeGraphics(file, g.text, { [o.key]: v }, () => o.section)
+          line = `${o.key} = ${v} (was ${o.value})`
+        }
+      }
+    } catch (err) {
+      line = `could not turn it off: ${(err as Error).message}`
+    }
+    await appendFile(this.logFile(c.id), `[${new Date().toISOString()}] OptiScaler: port frame generation: ${line}\n`).catch(() => undefined)
+  }
+
   /**
    * Baixa o OptiScaler mais novo e põe ao lado do executável do port (OptiScaler.dll → dxgi.dll). Também
    * atualiza: troca os arquivos da versão anterior e deixa o OptiScaler.ini do jogador.
@@ -1247,6 +1301,7 @@ export class ProviderManager {
       const manifest = { tag: release.tag, publishedAt: release.publishedAt, files }
       await writeOptiManifest(this.optiManifestFile(id), manifest)
       this.optiManifests.set(id, manifest)
+      await this.portFrameGenOff(c)
     } catch (err) {
       this.errors.set(id, (err as Error).message)
       throw err

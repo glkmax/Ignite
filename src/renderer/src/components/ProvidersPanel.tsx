@@ -796,7 +796,14 @@ function useGraphics(p: ProviderInfo, profileAt: number | null): [GraphicsOvervi
 }
 
 function skipText(s: GraphicsSkip, t: T, port: string): string {
-  const why = s.reason === 'missing' ? t.skipMissing : s.reason === 'launcher' ? t.skipLauncher(port) : t.skipValue
+  const why =
+    s.reason === 'missing'
+      ? t.skipMissing
+      : s.reason === 'launcher'
+        ? t.skipLauncher(port)
+        : s.reason === 'optiscaler'
+          ? t.skipOptiscaler
+          : t.skipValue
   return `${s.label ?? s.key} = ${s.value} (${why})`
 }
 
