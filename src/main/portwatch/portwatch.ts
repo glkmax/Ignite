@@ -93,7 +93,7 @@ export function gpuLabel(list: string[], gpu: string | null): string | null {
 }
 
 /** "github.com/dono/repo", "dono/repo" ou "host/dono/repo", sem diferença de maiúsculas. */
-function repoKey(repo: string): string {
+export function repoKey(repo: string): string {
   return repo
     .trim()
     .toLowerCase()
@@ -160,19 +160,26 @@ export function statsFor(data: PortwatchData, repos: string[], pc: PcSpecs): Omi
  * corrida. Empate: o primeiro da lista. null = nenhum tem dado.
  */
 export function recommend(list: { id: string; stats: Omit<PortwatchStats, 'recommended'> | null }[]): string | null {
-  const best = (score: (s: Omit<PortwatchStats, 'recommended'>) => number | null): string | null => {
-    let id: string | null = null
-    let top = -Infinity
-    for (const p of list) {
-      const v = p.stats ? score(p.stats) : null
-      if (v !== null && v > top) {
-        top = v
-        id = p.id
-      }
+  return recommendByFps(list) ?? bestBy(list, (s) => s.race)
+}
+
+/** Só pelo FPS com a placa deste PC (RECOMMEND_MIN testes ou mais); null = nenhum port tem. */
+export function recommendByFps(list: { id: string; stats: Omit<PortwatchStats, 'recommended'> | null }[]): string | null {
+  return bestBy(list, (s) => (s.fps && s.fps.reports >= RECOMMEND_MIN ? s.fps.avg : null))
+}
+
+/** O de maior valor; empate: o primeiro da lista. null = nenhum tem valor. */
+export function bestBy<T>(list: { id: string; stats: T | null }[], score: (s: T) => number | null): string | null {
+  let id: string | null = null
+  let top = -Infinity
+  for (const p of list) {
+    const v = p.stats ? score(p.stats) : null
+    if (v !== null && v > top) {
+      top = v
+      id = p.id
     }
-    return id
   }
-  return best((s) => (s.fps && s.fps.reports >= RECOMMEND_MIN ? s.fps.avg : null)) ?? best((s) => s.race)
+  return id
 }
 
 /** Página do estimador do PortWatch já com as peças deste PC. */

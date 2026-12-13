@@ -111,6 +111,54 @@ export interface PortwatchStats {
   recommended: boolean
 }
 
+export type ConsoleProfile = 'series-x' | 'series-s'
+
+/** FPS que o estimador do actiVIty dá para este PC, no perfil de console recomendado. */
+export interface ActivityEstimate {
+  /** a placa deste PC como o actiVIty escreve (ex.: "RTX 5070") */
+  gpu: string
+  /** Series X quando a estimativa passa de 30 FPS, senão Series S */
+  profile: ConsoleProfile
+  /** FPS médio no perfil recomendado, ray tracing no mínimo */
+  fps: number
+  /** faixa de ±25% da estimativa */
+  low: number
+  high: number
+  /** um teste do actiVIty com esta placa e este perfil, no lugar da estimativa */
+  measured: boolean
+  /** o outro perfil, para comparar */
+  other: { profile: ConsoleProfile; fps: number }
+  /** com ray tracing ligado, no perfil recomendado */
+  fpsRt: number
+  /** abaixo de 30 FPS mesmo no Series S */
+  heavy: boolean
+  /** processador fora da lista do actiVIty (contou como neutro) ou placa de notebook aproximada pela de mesa */
+  approx: boolean
+}
+
+/** O que o actiVIty (activity.wtf) diz de um port: a reserva para os que o PortWatch não acompanha. */
+export interface ActivityStats {
+  /** id do build no actiVIty */
+  build: string
+  name: string
+  /** página do build no site */
+  url: string
+  /** posição no ranking; null = sem nota */
+  rank: number | null
+  /** nota 0-100 */
+  score: number | null
+  /** "Playable", "In-Game", "Boots", "Menus", "Not Booting", "Private" */
+  status: string | null
+  /** testado no PC de referência do site (false = estimado) */
+  verified: boolean
+  /** null = sem estimativa para este PC: ver `missing` */
+  estimate: ActivityEstimate | null
+  /** gpu = placa fora da lista do site; vendor = o port não roda na marca da placa; data = sem FPS de referência */
+  missing: 'gpu' | 'vendor' | 'data' | null
+  /** o port recomendado para este PC (quando o PortWatch não tem testes com a placa em nenhum port) */
+  recommended: boolean
+}
+
 export interface ProviderInfo {
   id: string
   name: string
@@ -147,6 +195,8 @@ export interface ProviderInfo {
   iconKey: string | null
   /** null = o PortWatch não acompanha este port, ou os dados ainda não chegaram */
   portwatch: PortwatchStats | null
+  /** null = o actiVIty não tem este port, ou os dados ainda não chegaram */
+  activity: ActivityStats | null
   /** OptiScaler neste port; null = o providers.json não o oferece para ele */
   optiscaler: OptiScalerInfo | null
 }
@@ -302,7 +352,7 @@ export interface ProvidersState {
   autoCheckMs: number
   /** providers.json com erro */
   configError: string | null
-  /** placa de vídeo deste PC como o PortWatch escreve; null = não reconhecida ou ainda lendo */
+  /** placa de vídeo deste PC como o PortWatch (ou, sem ele, o actiVIty) escreve; null = não reconhecida ou ainda lendo */
   pcGpu: string | null
   /** estimador do PortWatch com as peças deste PC; null = dados do PortWatch não carregaram */
   portwatchUrl: string | null

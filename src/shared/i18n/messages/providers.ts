@@ -55,6 +55,29 @@ export const en = {
   pwNoFps: 'No PortWatch tests with your graphics card yet',
   pwOpen: 'PortWatch',
   pwOpenTip: 'Open the PortWatch fps estimator with your PC parts',
+  // actiVIty (reserva do PortWatch)
+  actTip: "The port's place and score on actiVIty (activity.wtf), which ranks every build by a published score.",
+  actScore: (score: string, verified: boolean) => `score ${score}${verified ? '' : ' (estimated)'}`,
+  actStatus: (status: string) =>
+    ({ Playable: 'playable', 'In-Game': 'in game', Boots: 'boots', Menus: 'menus', 'Not Booting': "doesn't boot", Private: 'private' })[status] ?? status,
+  actFps: (fps: string, measured: boolean) => `${measured ? '' : '~'}${fps} fps`,
+  actWhere: (profile: string, low: string, high: string, measured: boolean) =>
+    measured ? `on ${profile}, from an actiVIty test with your graphics card` : `on ${profile}, actiVIty estimate (${low} to ${high})`,
+  actOther: (profile: string, fps: string) => `${profile}: ~${fps} fps`,
+  actRt: (fps: string) => `with ray tracing: ~${fps} fps`,
+  actMissing: {
+    gpu: "Your graphics card isn't on actiVIty's list, so there's no estimate",
+    vendor: "Per actiVIty, this port doesn't run on your graphics card's brand",
+    data: 'actiVIty has no fps test for this port yet'
+  },
+  actAdvice: 'Recommendation',
+  actPlayOn: (profile: string) => `Play on ${profile}`,
+  actWhyX: 'your PC stays above 30 fps even on the heavier profile',
+  actWhyS: 'on Series X your PC would stay under 30 fps',
+  actHeavy: 'even on Series S it should stay under 30 fps: lower the resolution or set the upscaler to performance',
+  actApprox: "Approximate: your processor or graphics card isn't exactly on actiVIty's list.",
+  actRecommendedTip: "Per actiVIty: the highest estimated fps with your PC's parts (all on Series S), since PortWatch has no tests with your graphics card in any port.",
+  actOpenTip: "Open this port's page on actiVIty (activity.wtf)",
   // OptiScaler
   optiOff: 'Off',
   optiOn: (tag: string) => `${tag} on`,
@@ -216,6 +239,29 @@ export const ptBR: typeof en = {
   pwNoFps: 'Ainda não há testes no PortWatch com a sua placa',
   pwOpen: 'PortWatch',
   pwOpenTip: 'Abrir o estimador de FPS do PortWatch com as peças do seu PC',
+  // actiVIty (reserva do PortWatch)
+  actTip: 'Posição e nota do port no actiVIty (activity.wtf), que ranqueia todos os builds por uma nota publicada.',
+  actScore: (score: string, verified: boolean) => `nota ${score}${verified ? '' : ' (estimada)'}`,
+  actStatus: (status: string) =>
+    ({ Playable: 'jogável', 'In-Game': 'entra no jogo', Boots: 'abre', Menus: 'menus', 'Not Booting': 'não abre', Private: 'privado' })[status] ?? status,
+  actFps: (fps: string, measured: boolean) => `${measured ? '' : '~'}${fps} fps`,
+  actWhere: (profile: string, low: string, high: string, measured: boolean) =>
+    measured ? `no ${profile}, num teste do actiVIty com a sua placa` : `no ${profile}, estimativa do actiVIty (${low} a ${high})`,
+  actOther: (profile: string, fps: string) => `${profile}: ~${fps} fps`,
+  actRt: (fps: string) => `com ray tracing: ~${fps} fps`,
+  actMissing: {
+    gpu: 'A sua placa não está na lista do actiVIty, então não há estimativa',
+    vendor: 'Pelo actiVIty, este port não roda com placas da marca da sua',
+    data: 'O actiVIty ainda não tem teste de FPS deste port'
+  },
+  actAdvice: 'Recomendação',
+  actPlayOn: (profile: string) => `Jogue no ${profile}`,
+  actWhyX: 'o seu PC passa de 30 FPS mesmo no perfil mais pesado',
+  actWhyS: 'no Series X o seu PC ficaria abaixo de 30 FPS',
+  actHeavy: 'mesmo no Series S deve ficar abaixo de 30 FPS: baixe a resolução ou ponha o upscaler em desempenho',
+  actApprox: 'Aproximado: o seu processador ou a sua placa não está exatamente na lista do actiVIty.',
+  actRecommendedTip: 'Pelo actiVIty: o maior FPS estimado com as peças do seu PC (todos no Series S), já que o PortWatch não tem testes com a sua placa em nenhum port.',
+  actOpenTip: 'Abrir a página deste port no actiVIty (activity.wtf)',
   optiOff: 'Desligado',
   optiOn: (tag: string) => `${tag} ligado`,
   optiManual: 'Instalado à mão',

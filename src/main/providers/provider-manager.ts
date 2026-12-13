@@ -43,7 +43,9 @@ import { downloadAsset, fetchPortIcon, fetchReleases, fetchSmallText, RateLimitE
 import { sha256File } from './checksum'
 import type { GpuVendor } from './gpu'
 import { checksumAssets, checksumFor, hasUpdate, latestRelease, pickAsset, type ReleaseInfo } from './releases'
-import { fpsPageUrl, gpuLabel, recommend, statsFor, type PcSpecs, type PortwatchData } from '../portwatch/portwatch'
+import { activityFor, comparableFps, type ActivityData } from '../portwatch/activity'
+import { byRanking } from '../portwatch/order'
+import { bestBy, fpsPageUrl, gpuLabel, recommend, recommendByFps, statsFor, type PcSpecs, type PortwatchData } from '../portwatch/portwatch'
 import { runAndWait, runDetached } from './runner'
 import { setIniKeys } from './ini'
 import {
@@ -157,6 +159,7 @@ export class ProviderManager {
   private gpu: GpuVendor | null = null
   /** dados do PortWatch (null = ainda não chegaram) e as peças deste PC */
   private portwatch: PortwatchData | null = null
+  private activity: ActivityData | null = null
   private pc: PcSpecs = { gpu: null, cpu: null, ram: null }
   private configError: string | null = null
   private persisted: Persisted
@@ -354,6 +357,12 @@ export class ProviderManager {
     this.emit(true)
   }
 
+  /** Dados do actiVIty (activity.wtf): a reserva para os ports que o PortWatch não acompanha. */
+  setActivity(data: ActivityData): void {
+    this.activity = data
+    this.emit(true)
+  }
+
   /** Providers para a placa deste PC. Um que já está instalado continua aparecendo. */
   private get visible(): ProviderConfig[] {
     return this.configs.filter((c) => !c.gpu || !this.gpu || c.gpu === this.gpu || this.installedOf(c.id))
@@ -399,21 +408,30 @@ export class ProviderManager {
         fetching: c.sources.some((s) => this.fetching.has(s.key)),
         checkedAt: this.cache[this.active(c).key]?.fetchedAt ?? null,
         portwatch: null,
+        activity: null,
         optiscaler: this.optiInfo(c, installed !== null)
       }
     })
-    // PortWatch: % na corrida e FPS com a placa deste PC; o recomendado é escolhido entre os ports da lista
+    // PortWatch: % na corrida e FPS com a placa deste PC; actiVIty: posição, nota e FPS estimado com as peças
+    // deste PC. O recomendado sai do FPS do PortWatch com a placa deste PC; sem isso em nenhum port, do FPS
+    // estimado pelo actiVIty; sem os dois, do mais à frente na corrida do PortWatch.
     const pw = this.portwatch
-    if (pw) {
-      const stats = this.visible.map((c) => ({ id: c.id, stats: statsFor(pw, c.sources.map((s) => s.key), this.pc) }))
-      const best = recommend(stats)
-      for (const [i, p] of list.entries()) {
-        const s = stats[i].stats
-        p.portwatch = s ? { ...s, recommended: p.id === best } : null
-      }
+    const act = this.activity
+    const repos = (c: ProviderConfig): string[] => c.sources.map((s) => s.key)
+    const stats = this.visible.map((c) => ({ id: c.id, stats: pw ? statsFor(pw, repos(c), this.pc) : null }))
+    const acts = this.visible.map((c) => ({ id: c.id, stats: act ? activityFor(act, repos(c), this.pc) : null }))
+    const byFps = recommendByFps(stats)
+    const byActivity = byFps ? null : bestBy(acts, (a) => (a.estimate ? comparableFps(a.estimate) : null))
+    const byRace = byFps || byActivity ? null : recommend(stats)
+    for (const [i, p] of list.entries()) {
+      const s = stats[i].stats
+      const a = acts[i].stats
+      p.portwatch = s ? { ...s, recommended: p.id === (byFps ?? byRace) } : null
+      p.activity = a ? { ...a, recommended: p.id === byActivity } : null
     }
+    const actGpu = acts.map((a) => a.stats?.estimate?.gpu).find(Boolean) ?? null
     return {
-      list,
+      list: byRanking(list),
       selected: this.selectedId,
       showPrerelease: show,
       portsDir: this.portsDir,
@@ -422,7 +440,7 @@ export class ProviderManager {
       lastCheckAt: this.lastCheckAt,
       autoCheckMs: pollMs(),
       configError: this.configError,
-      pcGpu: pw ? gpuLabel(pw.samples.gpus, this.pc.gpu) : null,
+      pcGpu: (pw ? gpuLabel(pw.samples.gpus, this.pc.gpu) : null) ?? actGpu,
       portwatchUrl: pw ? fpsPageUrl(pw, this.pc) : null,
       graphicsProfile: profileInfo(this.graphicsProfile),
       graphicsAuto: this.persisted.graphicsAuto === true

@@ -1954,3 +1954,8 @@ select.campo:disabled {
   padding-top: var(--e-2);
   border-top: 1px solid var(--linha);
 }
+
+/* actiVIty: a reserva do PortWatch na ficha do port */
+.atividade__dica[data-tom='alerta'] .portwatch__valor {
+  color: var(--alerta);
+}

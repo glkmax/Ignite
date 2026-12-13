@@ -85,6 +85,42 @@ test.beforeAll(async () => {
       res.writeHead(200, { 'content-type': 'application/json' })
       return res.end(JSON.stringify({ gpus: ['RTX 5070'], cpus: ['Ryzen 7 5800X3D'], builds: [{ id: 'um', modes: { off: [t(20), t(22)], on: [] } }, { id: 'dois', modes: { off: [t(40), t(44)], on: [t(30)] } }] }))
     }
+    // actiVIty falso: o Port Tres, que o PortWatch não acompanha, com o FPS do teste justo na placa de referência
+    if (url === '/api/overview') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(
+        JSON.stringify({
+          builds: [
+            {
+              id: 'tres',
+              name: 'Tres',
+              rank: 2,
+              score: { value: 79 },
+              status: 'Playable',
+              verified: true,
+              vendors: ['nvidia', 'amd'],
+              repoUrl: 'https://github.com/teste/nao-existe',
+              benchmark: { gpu: 'NVIDIA RTX 5050 Laptop 8 GB', avgFps: 20.9, referenceRig: true }
+            }
+          ]
+        })
+      )
+    }
+    if (url === '/api/estimator') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(
+        JSON.stringify({
+          gpus: [
+            { id: 'rtx5050m', name: 'NVIDIA RTX 5050 Laptop', vendor: 'nvidia', perf: 0.5, defaultVram: 8 },
+            { id: 'rtx5070', name: 'NVIDIA RTX 5070', vendor: 'nvidia', perf: 1.24, defaultVram: 12 }
+          ],
+          cpus: [{ id: '5800x3d', name: 'AMD Ryzen 7 5800X3D', group: 'AMD Ryzen', perf: 0.95 }],
+          buildBaselines: {},
+          consoleProfile: { baseline: 'series-s', seriesXOverS: 0.78, smallVramGb: 10, seriesXOverSSmallVram: 0.29 },
+          measuredFairFps: {}
+        })
+      )
+    }
     const m = url.match(/^\/repos\/([^/]+\/[^/]+)\/releases/)
     if (m) pedidosGithub.push(m[1])
     if (m && m[1] === 'teste/instavel') {
@@ -593,7 +629,7 @@ test('port de um servidor Gitea/Forgejo: versões, changelog e soma SHA-256 conf
   await app.close()
 })
 
-test('PortWatch: % na corrida, FPS com a placa do PC e port recomendado', async () => {
+test('PortWatch: % na corrida, FPS com a placa do PC e port recomendado; actiVIty no port que ele não acompanha', async () => {
   const game = join(root, 'jogo-portwatch')
   mkdirSync(game)
   writeFileSync(join(game, 'game_scarlett_master.exe'), '')
@@ -632,6 +668,8 @@ test('PortWatch: % na corrida, FPS com a placa do PC e port recomendado', async 
   // Port Dois tem o maior FPS com a RTX 5070 (42 contra 21), mesmo atrás na corrida
   await expect(row('Port Dois').locator('.provider__selo')).toHaveText('Recomendado')
   await expect(page.locator('.provider__selo')).toHaveCount(1)
+  // ordem: o recomendado, depois a posição no actiVIty (Tres, #2), depois a corrida do PortWatch (Um)
+  await expect(page.locator('.provider__nome')).toHaveText(['Port Dois', 'Port Tres', 'Port Um'])
   await row('Port Dois').click()
   const pw = page.locator('.portwatch')
   await expect(pw).toContainText('80,0%')
@@ -644,12 +682,21 @@ test('PortWatch: % na corrida, FPS com a placa do PC e port recomendado', async 
   await expect(pw).toContainText('91,2%')
   await expect(pw).toContainText('21 fps')
   await expect(pw).not.toContainText('Recomendado')
-  // port que o PortWatch não acompanha: nada
-  if (process.env.E2E_SHOT) {
-    await row('Port Dois').click()
-    await page.screenshot({ path: process.env.E2E_SHOT })
-  }
+  // port que o PortWatch não acompanha: o actiVIty, com a estimativa para a RTX 5070 e o perfil para jogar
   await row('Port Tres').click()
-  await expect(page.locator('.portwatch')).toHaveCount(0)
+  await expect(page.locator('.portwatch')).toHaveCount(1)
+  const act = page.locator('.atividade')
+  await expect(act).toContainText('#2')
+  await expect(act).toContainText('nota 79 · jogável')
+  await expect(act).toContainText('No seu PC (RTX 5070)')
+  await expect(act).toContainText('~38 fps')
+  await expect(act).toContainText('no Series S, estimativa do actiVIty')
+  await expect(act).toContainText('Series X: ~30 fps')
+  await expect(act).toContainText('Jogue no Series S')
+  await expect(act).toContainText('no Series X o seu PC ficaria abaixo de 30 FPS')
+  // o PortWatch tem testes com a placa em outro port: o recomendado continua sendo o dele
+  await expect(act).not.toContainText('Recomendado')
+  await expect(page.locator('.provider__selo')).toHaveCount(1)
+  if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT })
   await app.close()
 })

@@ -22,6 +22,7 @@ import {
 import { formatAgo, formatBytes, formatDate, formatNumber } from '@shared/format'
 import type { Messages } from '@shared/i18n'
 import type {
+  ConsoleProfile,
   GraphicsOption,
   GraphicsOverview,
   GraphicsSkip,
@@ -138,8 +139,8 @@ function ProviderRow({ p, selected }: { p: ProviderInfo; selected: boolean }): R
       <span className="provider__texto">
         <span className="provider__linha">
           <span className="provider__nome">{p.name}</span>
-          {p.portwatch?.recommended && (
-            <span className="selo provider__selo" data-tom="ok" title={t.pwRecommendedTip}>
+          {(p.portwatch?.recommended || p.activity?.recommended) && (
+            <span className="selo provider__selo" data-tom="ok" title={p.activity?.recommended ? t.actRecommendedTip : t.pwRecommendedTip}>
               {t.pwRecommended}
             </span>
           )}
@@ -1128,9 +1129,9 @@ function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; u
       {t.devPickFull}
     </span>
   )
-  // sem dados no PortWatch: só a recomendação do desenvolvedor, se houver
+  // sem dados no PortWatch: só a recomendação do desenvolvedor, se houver (com o actiVIty, ela vai junto dele)
   if (!pw)
-    return pick ? (
+    return pick && !p.activity ? (
       <div className="portwatch">
         {pick}
         <span className="nota">{t.pwNotTracked}</span>
@@ -1172,6 +1173,71 @@ function PortwatchLine({ p, gpu, url }: { p: ProviderInfo; gpu: string | null; u
           <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.pwOpen}
         </button>
       )}
+    </div>
+  )
+}
+
+/**
+ * O que o actiVIty diz do port quando o PortWatch não tem FPS com a placa deste PC: posição e nota no site,
+ * FPS estimado com as peças deste PC e em qual perfil de console jogar (os botões Series X / Series S).
+ */
+function ActivityLine({ p, gpu }: { p: ProviderInfo; gpu: string | null }): React.JSX.Element | null {
+  const act = useLauncher((s) => s.act)
+  const t = useT().providers
+  const a = p.activity
+  if (!a || p.portwatch?.fps) return null
+  const e = a.estimate
+  const fmt = (v: number): string => formatNumber(v, v < 10 ? 1 : 0)
+  const profile = (c: ConsoleProfile): string => (c === 'series-x' ? 'Series X' : 'Series S')
+  return (
+    <div className="portwatch atividade" aria-label="actiVIty">
+      {a.rank !== null && (
+        <p className="portwatch__item" title={t.actTip}>
+          <span className="rotulo">actiVIty</span>
+          <strong className="portwatch__valor num">#{a.rank}</strong>
+          <span className="nota">
+            {a.score !== null && `${t.actScore(formatNumber(a.score, 0), a.verified)} · `}
+            {a.status && t.actStatus(a.status)}
+          </span>
+        </p>
+      )}
+      <p className="portwatch__item">
+        <span className="rotulo">{t.pwOnYourPc(e?.gpu ?? gpu)}</span>
+        {e ? (
+          <>
+            <strong className="portwatch__valor num">{t.actFps(fmt(e.fps), e.measured)}</strong>
+            <span className="nota">
+              {t.actWhere(profile(e.profile), fmt(e.low), fmt(e.high), e.measured)} · {t.actOther(profile(e.other.profile), fmt(e.other.fps))} ·{' '}
+              {t.actRt(fmt(e.fpsRt))}
+            </span>
+          </>
+        ) : (
+          a.missing && <span className="nota">{t.actMissing[a.missing]}</span>
+        )}
+      </p>
+      {e && (
+        <p className="portwatch__item atividade__dica" data-tom={e.heavy ? 'alerta' : undefined} title={e.approx ? t.actApprox : undefined}>
+          <span className="rotulo">{t.actAdvice}</span>
+          <strong className="portwatch__valor">{t.actPlayOn(profile(e.profile))}</strong>
+          <span className="nota">
+            {e.heavy ? t.actHeavy : e.profile === 'series-x' ? t.actWhyX : t.actWhyS}
+            {e.approx && ` · ${t.actApprox}`}
+          </span>
+        </p>
+      )}
+      {a.recommended && (
+        <span className="selo" data-tom="ok" title={t.actRecommendedTip}>
+          {t.pwRecommendedFull}
+        </span>
+      )}
+      {!p.portwatch && p.devPick && (
+        <span className="selo" data-tom="novo" title={t.devPickTip}>
+          {t.devPickFull}
+        </span>
+      )}
+      <button className="botao-texto portwatch__link" onClick={() => void act('shell:openLink', a.url)} title={t.actOpenTip}>
+        <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> actiVIty
+      </button>
     </div>
   )
 }
@@ -1276,6 +1342,7 @@ function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: Pro
       )}
       {p.description && <p className="ficha__descricao">{p.description}</p>}
       <PortwatchLine p={p} gpu={pcGpu} url={portwatchUrl} />
+      <ActivityLine p={p} gpu={pcGpu} />
       <OptiScalerLine p={p} />
 
       <Secoes p={p} showPrerelease={showPrerelease} aba={aba} setAba={setAba} />

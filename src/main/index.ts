@@ -123,7 +123,10 @@ async function boot(): Promise<void> {
     onChange: () => send('state:changed', fullState())
   })
   // estatísticas do PortWatch (FPS com a placa deste PC, % na corrida, port recomendado)
-  const portwatch = new PortwatchService((data, pc) => providers.setPortwatch(data, pc))
+  const portwatch = new PortwatchService(
+    (data, pc) => providers.setPortwatch(data, pc),
+    (data) => providers.setActivity(data)
+  )
 
   /**
    * Pasta dos ports: seletor de pasta do Windows (não o "Salvar como", que mostra tipo de arquivo e
