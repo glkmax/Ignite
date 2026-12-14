@@ -69,10 +69,10 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 
 | Port | Graphics cards | What it is | Source |
 |---|---|---|---|
-| **Larp** | NVIDIA, AMD (one entry each) | The LarpCity port. Series X or Series S. | [larpcity/larp](https://github.com/larpcity/larp), with git.larpcity.xyz and git.gtahub.st as fallbacks |
+| **Larp** | NVIDIA, AMD (one entry each) | The LarpCity port. Series X or Series S. | [larpcity/larp](https://github.com/larpcity/larp), with git.larpcity.xyz as fallback |
 | **LarpCity Neo** | NVIDIA, AMD (one entry each) | Experimental C++ edition of LarpCity, for testers. Its own folder, cache and saves, apart from Larp. | [larpcity/larpcity-neo](https://github.com/larpcity/larpcity-neo), with git.larpcity.xyz as fallback |
 | **Clancy** | NVIDIA and AMD | Port with its own launcher (graphics, controls and game folder are set there). | [ka1qux/clancy-larp](https://github.com/ka1qux/clancy-larp) |
-| **VODKA** | NVIDIA RTX | Larp fork by skuza tuned for frame rate and VRAM, with its own launcher. | [skuza-oss/vodka](https://github.com/skuza-oss/vodka), with git.gtahub.st as fallback |
+| **VODKA** | NVIDIA RTX | Larp fork by skuza tuned for frame rate and VRAM, with its own launcher. | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) |
 | **MiniXS** | NVIDIA and AMD | Larp-based runtime by Androtim tuned for low RAM and VRAM use. Settings in the in-game F1 and F10 menus. | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) |
 | **MotherCore** | NVIDIA RTX 20+, AMD RX 6000+, Intel Arc | Native runtime by motherforge with full DXIL translation and hardware ray tracing, with its own launcher (it downloads the DirectX Agility SDK the first time it opens). | [motherforge/mothercore](https://github.com/motherforge/mothercore) |
 
