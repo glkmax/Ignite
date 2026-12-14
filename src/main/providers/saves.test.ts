@@ -81,7 +81,8 @@ describe('"saves" no providers.json', () => {
       ['larp-neo-amd', '{port}/LarpNeo/data/7952987A/saves'],
       ['clancy', '{port}/data/7952987A/saves'],
       ['vodka', '{appdata}/app.skuza.vodka/data/7952987A/saves'],
-      ['minixs', '{localappdata}/victory/data/7952987A/saves']
+      ['minixs', '{localappdata}/victory/data/7952987A/saves'],
+      ['mothercore', '{port}/data/7952987A/saves']
     ])
   })
 })

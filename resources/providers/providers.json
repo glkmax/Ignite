@@ -485,6 +485,71 @@
           "console": true
         }
       ]
+    },
+    {
+      "id": "mothercore",
+      "name": "MotherCore",
+      "description": {
+        "en": "MotherCore by motherforge: native runtime with full DXIL translation and hardware ray tracing, with its own launcher (graphics, controls and runtimes are set there; it downloads the required DirectX Agility SDK the first time it opens). Needs a DirectX 12 Ultimate card: NVIDIA RTX 20+, AMD RX 6000+ or Intel Arc.",
+        "pt-BR": "MotherCore, do motherforge: runtime nativo com tradução completa para DXIL e ray tracing por hardware, com launcher próprio (gráficos, controles e runtimes ficam nele; na primeira vez que abre ele baixa o DirectX Agility SDK, obrigatório). Precisa de placa DirectX 12 Ultimate: NVIDIA RTX 20+, AMD RX 6000+ ou Intel Arc."
+      },
+      "repo": "motherforge/mothercore",
+      "asset": "mothercore.exe",
+      "preserve": [
+        "launcher.ini",
+        "data",
+        "cache",
+        "logs",
+        "mods",
+        "controls.ini",
+        "D3D12",
+        "dlss",
+        "fsr",
+        "streamline",
+        "xess",
+        "sdl",
+        "mfg",
+        "shader-replace",
+        "dxgi.dll",
+        "OptiScaler.ini"
+      ],
+      "saves": "{port}/data/7952987A/saves",
+      "graphics": "{port}/data/7952987A/settings.ini",
+      "setup": [
+        {
+          "ini": "{port}/launcher.ini",
+          "set": {
+            "game_dir": "{game}"
+          }
+        },
+        {
+          "run": "{port}/mothercore.exe",
+          "args": [
+            "nv-profile",
+            "--mb",
+            "2048"
+          ],
+          "gpu": "nvidia",
+          "admin": true,
+          "optional": true,
+          "once": true
+        }
+      ],
+      "beforePlay": {
+        "ini": "{port}/launcher.ini",
+        "set": {
+          "game_dir": "{game}"
+        }
+      },
+      "play": [
+        {
+          "label": {
+            "en": "MotherCore Launcher",
+            "pt-BR": "Launcher do MotherCore"
+          },
+          "run": "{port}/mothercore.exe"
+        }
+      ]
     }
   ]
 }
