@@ -1,6 +1,7 @@
 import { join } from 'node:path'
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, screen } from 'electron'
 import { lockNavigation } from './security'
+import { initialWindowSize } from './window-size'
 import { t } from '../shared/i18n'
 
 /** Cor de fundo da janela = --bg do tema, para não piscar branco antes do primeiro quadro. */
@@ -9,9 +10,13 @@ const WINDOW_BG = '#1f0034' // = --fundo (tokens.css): sem flash de outra cor ao
 export function createMainWindow(): BrowserWindow {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
 
+  // abre maior em Full HD (o layout aperta em 1280x720), mas sem passar da tela onde o mouse está
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  const size = initialWindowSize(area)
   const win = new BrowserWindow({
-    width: 1280,
-    height: 720,
+    ...size,
+    x: Math.round(area.x + (area.width - size.width) / 2),
+    y: Math.round(area.y + (area.height - size.height) / 2),
     minWidth: 1024,
     minHeight: 600,
     show: false,
