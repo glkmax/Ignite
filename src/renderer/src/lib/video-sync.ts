@@ -4,9 +4,13 @@
  *  - track:  o quadro acompanha o progresso do download (alvo = fração × duração),
  *            aproximado com suavização exponencial, como o "smooth" do motor scroll-video.
  *            Com o alvo parado (pausa), converge e fica congelado sem gastar CPU.
+ *
+ * Sem foco ou minimizada, a janela fica atrás do jogo ou de outra: o vídeo pausa e volta com o foco.
  *  - finish: terminou o download: corre até o fim (a câmera se afasta) e volta ao loop.
  * O vídeo é codificado com keyframe a cada 8 quadros, então cada busca custa poucos ms.
  */
+import { hasWindowFocus } from './window-focus'
+
 export type VideoMode = 'loop' | 'track' | 'finish'
 
 const TAU = 0.35 // segundos para chegar a ~63% do caminho até o alvo
@@ -24,12 +28,14 @@ export class VideoSync {
   private smooth = 0
   private raf = 0
   private last = 0
-  private hidden = document.hidden
+  private hidden = !hasWindowFocus()
 
   constructor(private readonly video: HTMLVideoElement) {
     video.muted = true
     video.playsInline = true
     document.addEventListener('visibilitychange', this.onVisibility)
+    window.addEventListener('focus', this.onVisibility)
+    window.addEventListener('blur', this.onVisibility)
     video.addEventListener('ended', this.onEnded)
     video.addEventListener('loadedmetadata', this.onMeta)
     this.apply()
@@ -52,6 +58,8 @@ export class VideoSync {
   destroy(): void {
     cancelAnimationFrame(this.raf)
     document.removeEventListener('visibilitychange', this.onVisibility)
+    window.removeEventListener('focus', this.onVisibility)
+    window.removeEventListener('blur', this.onVisibility)
     this.video.removeEventListener('ended', this.onEnded)
     this.video.removeEventListener('loadedmetadata', this.onMeta)
   }
@@ -118,7 +126,9 @@ export class VideoSync {
   }
 
   private onVisibility = (): void => {
-    this.hidden = document.hidden
+    const hidden = !hasWindowFocus()
+    if (hidden === this.hidden) return
+    this.hidden = hidden
     this.apply()
   }
 }

@@ -501,16 +501,31 @@ p {
   color: var(--tinta-3);
   box-shadow: inset 0 0 0 1px var(--linha-forte);
 }
+/*
+ * Pulso do Jogar. Qualquer animação sem fim obriga a janela inteira a ser recomposta a 60 quadros
+ * por segundo, e com o backdrop-filter dos painéis de vidro isso custava ~45% de um núcleo na GPU,
+ * mesmo com a janela atrás do jogo. Por isso ele pulsa só 3 vezes (ao chegar na tela e ao voltar o
+ * foco, via data-foco em lib/window-focus.ts) e para. O brilho fica num ::after e só a opacidade
+ * anima, sem redesenhar o botão.
+ */
 .palco[data-fase='ready'] .cta {
-  animation: pulsar 2.4s ease-in-out infinite;
+  position: relative;
+}
+.palco[data-fase='ready'] .cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 34px rgba(248, 79, 163, 0.85);
+  opacity: 0;
+  pointer-events: none;
+}
+:root[data-foco] .palco[data-fase='ready'] .cta:not(:disabled)::after {
+  animation: pulsar 2.4s ease-in-out 3;
 }
 @keyframes pulsar {
-  0%,
-  100% {
-    box-shadow: 0 0 18px rgba(248, 79, 163, 0.45);
-  }
   50% {
-    box-shadow: 0 0 34px rgba(248, 79, 163, 0.85);
+    opacity: 1;
   }
 }
 .botao-texto {
