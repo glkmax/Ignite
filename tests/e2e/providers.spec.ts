@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -453,7 +453,20 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1920, 1080))
   await page.waitForTimeout(300)
   await page.screenshot({ path: 'test-results/providers-1920.png' })
-  await app.close()
+
+  // "Fechar o Ignite ao jogar": desmarcado por padrão (Jogar só minimiza, visto acima); marcado, Jogar abre o port e fecha
+  await page.getByRole('button', { name: 'Configurações' }).click()
+  const fecharAoJogar = page.getByLabel('Fechar o Ignite ao jogar')
+  await expect(fecharAoJogar).not.toBeChecked()
+  await fecharAoJogar.check()
+  await expect(fecharAoJogar).toBeChecked()
+  expect(JSON.parse(readFileSync(join(userData, 'preferencias.json'), 'utf8'))).toEqual({ closeOnPlay: true })
+  await page.keyboard.press('Escape')
+  rmSync(join(game, 'jogou.txt'), { force: true })
+  const fechou = new Promise<void>((r) => app.once('close', () => r()))
+  await page.locator('.cta').first().click()
+  await fechou
+  await expect.poll(() => existsSync(join(game, 'jogou.txt'))).toBe(true)
 })
 
 test('catálogo com 55 ports: busca, filtros, consulta sob demanda e changelog', async () => {

@@ -110,6 +110,14 @@ export function SettingsDrawer({ state }: { state: LauncherState }): React.JSX.E
         </section>
 
         <section className="gaveta__grupo">
+          <label className="caixa">
+            <input type="checkbox" checked={state.closeOnPlay} onChange={(e) => void act('settings:setCloseOnPlay', e.target.checked)} />
+            {t.launcher.closeOnPlay}
+          </label>
+          <p className="nota">{t.launcher.closeOnPlayNote}</p>
+        </section>
+
+        <section className="gaveta__grupo">
           <label className="rotulo" htmlFor="idioma">
             {t.common.languageLabel}
           </label>

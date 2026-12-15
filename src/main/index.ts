@@ -11,6 +11,7 @@ import { applyContentSecurityPolicy, ensureSingleInstance } from './security'
 import { createMainWindow } from './window'
 import { useLauncherDataDir } from './data-dir'
 import { initLocale, localeState, setLocalePref } from './locale'
+import { getPrefs, initPrefs, setPrefs } from './prefs'
 import { isLocalePref, t } from '../shared/i18n'
 import { SelfUpdater } from './self-update/updater'
 
@@ -77,6 +78,7 @@ function handle<C extends InvokeChannel>(channel: C, fn: Handler<C>): void {
 async function boot(): Promise<void> {
   applyContentSecurityPolicy(isDev)
   initLocale()
+  initPrefs()
 
   // o jogo e os providers têm gerenciadores próprios; o renderer recebe um estado só
   const fullState = (game: GameState = manager.getState()): LauncherState => ({
@@ -84,7 +86,8 @@ async function boot(): Promise<void> {
     providers: providers.getState(),
     ...localeState(),
     appUpdate: updater.getState(),
-    supportPopup: process.env.LAUNCHER_NO_SUPPORT_POPUP !== '1'
+    supportPopup: process.env.LAUNCHER_NO_SUPPORT_POPUP !== '1',
+    closeOnPlay: getPrefs().closeOnPlay
   })
   // o próprio launcher: confere as releases do GitHub e troca os arquivos ao reiniciar
   const updater: SelfUpdater = new SelfUpdater(
@@ -199,7 +202,9 @@ async function boot(): Promise<void> {
       )
       if (!ok) return
     } else manager.play()
-    win?.minimize()
+    // o port/jogo é aberto destacado: fechar o Ignite não o derruba
+    if (getPrefs().closeOnPlay) app.quit()
+    else win?.minimize()
   })
   handle('provider:select', (id) => providers.select(str(id, 'provider')))
   handle('provider:install', async (id, tag) => {
@@ -318,6 +323,11 @@ async function boot(): Promise<void> {
   handle('window:minimize', () => win?.minimize())
   handle('window:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()))
   handle('window:close', () => win?.close())
+  handle('settings:setCloseOnPlay', (on) => {
+    if (typeof on !== 'boolean') throw new Error('invalid option')
+    setPrefs({ closeOnPlay: on })
+    send('state:changed', fullState())
+  })
   handle('settings:setLocale', async (pref) => {
     if (!isLocalePref(pref)) throw new Error('invalid language')
     setLocalePref(pref)

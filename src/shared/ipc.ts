@@ -414,10 +414,12 @@ export interface LauncherState {
   appUpdate: AppUpdateState
   /** mostra o convite para apoiar o projeto ao abrir (desligado nos testes) */
   supportPopup: boolean
+  /** Jogar fecha o Ignite em vez de minimizar (Configurações; desmarcado por padrão) */
+  closeOnPlay: boolean
 }
 
 /** Estado do jogo (DownloadManager); o main junta os providers antes de enviar. */
-export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale' | 'appUpdate' | 'supportPopup'>
+export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale' | 'appUpdate' | 'supportPopup' | 'closeOnPlay'>
 
 export interface DiskInfo {
   dir: string
@@ -451,6 +453,8 @@ export interface InvokeMap {
   'window:close': { args: []; ret: void }
   'shell:openCredit': { args: []; ret: void }
   'settings:setLocale': { args: [pref: LocalePref]; ret: void }
+  /** Jogar fecha o Ignite (true) ou só minimiza (false) */
+  'settings:setCloseOnPlay': { args: [on: boolean]; ret: void }
   'provider:select': { args: [id: string]; ret: void }
   /** instala a versão `tag` (null = mais nova visível); também serve para atualizar */
   'provider:install': { args: [id: string, tag: string | null]; ret: void }
@@ -534,6 +538,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'window:close',
   'shell:openCredit',
   'settings:setLocale',
+  'settings:setCloseOnPlay',
   'provider:select',
   'provider:install',
   'provider:cancel',
