@@ -160,6 +160,15 @@ describe('o port para este PC', () => {
     expect(activityFor(data, ['teste/nao-existe'], rtx5070)).toBeNull()
   })
 
+  it('o id do providers.json vale quando o site guarda outro endereço do repositório', () => {
+    // o build aponta para github.com/ka1qux/clancy-larp; o port mudou de servidor
+    expect(activityBuildFor(data.builds, ['git.outro.st/ka1qux/clancy-larp'])).toBeNull()
+    expect(activityBuildFor(data.builds, ['git.outro.st/ka1qux/clancy-larp'], 'clancy-larp')?.id).toBe('clancy-larp')
+    expect(activityFor(data, ['git.outro.st/ka1qux/clancy-larp'], rtx5070, 'clancy-larp')?.build).toBe('clancy-larp')
+    // id que o site não tem: volta ao repositório
+    expect(activityBuildFor(data.builds, ['ka1qux/clancy-larp'], 'sumiu')?.id).toBe('clancy-larp')
+  })
+
   it('Clancy numa RTX 5070: Series S, porque o Series X fica abaixo de 30 FPS', () => {
     const a = activityFor(data, ['ka1qux/clancy-larp'], rtx5070)!
     expect(a).toMatchObject({ build: 'clancy-larp', url: 'https://activity.wtf/builds/clancy-larp', rank: 1, score: 79, status: 'Playable', verified: true, missing: null })

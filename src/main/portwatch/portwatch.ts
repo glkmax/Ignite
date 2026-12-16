@@ -103,8 +103,12 @@ export function repoKey(repo: string): string {
     .replace(/\/+$/, '')
 }
 
-/** Id do build do PortWatch cujo repositório é um dos do provider; null = o PortWatch não acompanha o port. */
-export function buildFor(builds: Record<string, CommunityBuild>, repos: string[]): string | null {
+/**
+ * Id do build do PortWatch cujo repositório é um dos do provider; null = o PortWatch não acompanha o port.
+ * `id` (o `portwatch` do providers.json) vale primeiro: o site esconde o repositório de alguns builds.
+ */
+export function buildFor(builds: Record<string, CommunityBuild>, repos: string[], id: string | null = null): string | null {
+  if (id && Object.hasOwn(builds, id)) return id
   const mine = new Set(repos.map(repoKey))
   return Object.keys(builds).find((id) => builds[id].repo && mine.has(repoKey(builds[id].repo!))) ?? null
 }
@@ -142,8 +146,8 @@ export function fpsFor(data: PortwatchData, buildId: string, pc: PcSpecs, mode: 
 }
 
 /** Tudo o que a tela mostra de um port; null = o PortWatch não acompanha o port. */
-export function statsFor(data: PortwatchData, repos: string[], pc: PcSpecs): Omit<PortwatchStats, 'recommended'> | null {
-  const id = buildFor(data.builds, repos)
+export function statsFor(data: PortwatchData, repos: string[], pc: PcSpecs, buildId: string | null = null): Omit<PortwatchStats, 'recommended'> | null {
+  const id = buildFor(data.builds, repos, buildId)
   if (!id) return null
   const score = data.builds[id].lab?.score
   return {

@@ -559,6 +559,8 @@
         "pt-BR": "VIctory Bogdy, do ByBogdy: port feito primeiro para AMD (na NVIDIA é experimental), com Intel XeSS, AMD FSR e DLSS opcional, aberto pelo launcher próprio. Na primeira vez, instale o runtime V2 na página Versions do launcher; o primeiro Jogar prepara o jogo e pode levar mais de uma hora. Precisa de processador com AVX2, BMI2 e FMA."
       },
       "repo": "https://git.gtahub.st/ByBogdy/victory-bogdy",
+      "portwatch": "victory-bogdy",
+      "activity": "victory-bogdy",
       "asset": "VIctory-Bogdy-Launcher.exe",
       "saves": "{localappdata}/VIctoryBogdy/data/7952987A/saves",
       "savesWith": [

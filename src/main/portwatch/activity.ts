@@ -232,15 +232,20 @@ export function comparableFps(e: ActivityEstimate): number {
   return e.profile === 'series-s' ? e.fps : e.other.fps
 }
 
-/** O build do actiVIty cujo repositório é um dos do provider; null = o site não tem o port. */
-export function activityBuildFor(builds: ActivityBuild[], repos: string[]): ActivityBuild | null {
+/**
+ * O build do actiVIty cujo repositório é um dos do provider; null = o site não tem o port.
+ * `id` (o `activity` do providers.json) vale primeiro: o site pode guardar um endereço antigo do repositório.
+ */
+export function activityBuildFor(builds: ActivityBuild[], repos: string[], id: string | null = null): ActivityBuild | null {
+  const byId = id ? builds.find((b) => b.id === id) : undefined
+  if (byId) return byId
   const mine = new Set(repos.map(repoKey))
   return builds.find((b) => b.repos.some((r) => mine.has(repoKey(r)))) ?? null
 }
 
 /** Tudo o que a tela mostra de um port; null = o actiVIty não tem o port. */
-export function activityFor(data: ActivityData, repos: string[], pc: PcSpecs): Omit<ActivityStats, 'recommended'> | null {
-  const b = activityBuildFor(data.builds, repos)
+export function activityFor(data: ActivityData, repos: string[], pc: PcSpecs, buildId: string | null = null): Omit<ActivityStats, 'recommended'> | null {
+  const b = activityBuildFor(data.builds, repos, buildId)
   if (!b) return null
   return {
     build: b.id,

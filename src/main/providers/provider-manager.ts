@@ -418,8 +418,8 @@ export class ProviderManager {
     const pw = this.portwatch
     const act = this.activity
     const repos = (c: ProviderConfig): string[] => c.sources.map((s) => s.key)
-    const stats = this.visible.map((c) => ({ id: c.id, stats: pw ? statsFor(pw, repos(c), this.pc) : null }))
-    const acts = this.visible.map((c) => ({ id: c.id, stats: act ? activityFor(act, repos(c), this.pc) : null }))
+    const stats = this.visible.map((c) => ({ id: c.id, stats: pw ? statsFor(pw, repos(c), this.pc, c.portwatch) : null }))
+    const acts = this.visible.map((c) => ({ id: c.id, stats: act ? activityFor(act, repos(c), this.pc, c.activity) : null }))
     const byFps = recommendByFps(stats)
     const byActivity = byFps ? null : bestBy(acts, (a) => (a.estimate ? comparableFps(a.estimate) : null))
     const byRace = byFps || byActivity ? null : recommend(stats)

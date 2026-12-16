@@ -69,6 +69,16 @@ describe('estatísticas de um port', () => {
     expect(buildFor(data.builds, ['androtim/minixs'])).toBe('minixs')
     expect(buildFor(data.builds, ['larpcity/larpcity-neo'])).toBeNull()
   })
+  it('o id do providers.json acha o build que o site publica sem repositório', () => {
+    const builds = { ...data.builds, 'victory-bogdy': { name: 'victory-bogdy', repo: null, lab: { score: 92.7 } } }
+    expect(buildFor(builds, ['git.gtahub.st/bybogdy/victory-bogdy'])).toBeNull()
+    expect(buildFor(builds, ['git.gtahub.st/bybogdy/victory-bogdy'], 'victory-bogdy')).toBe('victory-bogdy')
+    expect(statsFor({ ...data, builds }, ['git.gtahub.st/bybogdy/victory-bogdy'], pc, 'victory-bogdy')?.race).toBe(92.7)
+    // id que o site não tem: volta ao repositório
+    expect(buildFor(data.builds, ['androtim/minixs'], 'sumiu')).toBe('minixs')
+    // nem herança do objeto conta como build
+    expect(buildFor(data.builds, ['teste/x'], 'constructor')).toBeNull()
+  })
   it('FPS médio: o setup deste PC quando há testes suficientes com o mesmo processador e/ou memória; senão, a placa', () => {
     // 3 testes com a placa, o processador e a memória deste PC
     expect(fpsFor(data, 'cnf', pc, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: 32 })

@@ -81,6 +81,12 @@ export interface ProviderConfig {
    */
   devPick: boolean
   /**
+   * id do build no PortWatch e no actiVIty, para quando o repositório não basta: o site esconde o repositório
+   * (link de servidor que ele bloqueia) ou ainda guarda um endereço antigo. null = acha só pelo repositório.
+   */
+  portwatch: string | null
+  activity: string | null
+  /**
    * ícone do port: caminho de uma imagem dentro do repositório principal (.png, .jpg, .webp, .gif, .ico);
    * null = o avatar do dono do repositório no GitHub
    */
@@ -265,6 +271,13 @@ function parseAction(v: unknown, where: string, allowIni: boolean): ProviderActi
   }
 }
 
+/** Id de um build no PortWatch/actiVIty, como aparece no endereço da página dele ("victory-bogdy"). */
+function parseBuildId(v: unknown, where: string): string | null {
+  const id = str(v, where, false)
+  if (id !== null && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(id)) fail(where, t().portsConfig.config.buildId)
+  return id
+}
+
 function parseGpu(v: unknown, where: string): 'nvidia' | 'amd' | null {
   if (v === undefined || v === null || v === '') return null
   if (v !== 'nvidia' && v !== 'amd') fail(where, t().portsConfig.config.gpuValue)
@@ -398,6 +411,8 @@ export function parseProvidersConfig(text: string): ProviderConfig[] {
       sources,
       gpu: parseGpu(o.gpu, `${w}.gpu`),
       devPick: o.devPick === true,
+      portwatch: parseBuildId(o.portwatch, `${w}.portwatch`),
+      activity: parseBuildId(o.activity, `${w}.activity`),
       icon: parseIcon(o.icon, `${w}.icon`),
       asset: str(o.asset, `${w}.asset`, false) ?? '*.zip',
       updateAsset: str(o.updateAsset, `${w}.updateAsset`, false),

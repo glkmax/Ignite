@@ -43,4 +43,9 @@ describe('provider VIctory Bogdy (providers.json real)', () => {
     expect(vb.savesWith).toEqual(['storage'])
     expect(vb.graphics).toBe('{localappdata}/VIctoryBogdy/data/7952987A/settings.ini')
   })
+
+  it('estatísticas pelo id do build: o PortWatch publica sem repositório e o actiVIty guarda o GitHub antigo (451)', () => {
+    expect(vb.portwatch).toBe('victory-bogdy')
+    expect(vb.activity).toBe('victory-bogdy')
+  })
 })
