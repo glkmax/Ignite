@@ -1,7 +1,9 @@
 /**
  * Ícone de cada port, tirado do repositório dele: o arquivo que o providers.json aponta em `icon` (o VODKA
- * tem o do launcher no repo) ou, sem ele, o avatar do dono do repositório no GitHub (a imagem que o próprio
- * repo mostra). Fica guardado em disco e é conferido de novo a cada 7 dias; sem rede, vale o guardado.
+ * tem o do launcher no repo) ou, sem ele, o avatar do dono do repositório (a imagem que o próprio repo
+ * mostra), no GitHub ou num servidor Gitea/Forgejo. Cada fonte do port (a principal e as reservas) dá um
+ * endereço; vale o primeiro que trouxer imagem. Fica guardado em disco e é conferido de novo a cada 7 dias;
+ * sem rede, vale o guardado.
  *
  * A tela pede a imagem pelo `port:icon` só quando a chave muda (a imagem não vai em cada estado).
  */
@@ -9,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ProviderConfig } from './config'
+import type { ProviderConfig, RepoSource } from './config'
 
 /** Quanto tempo o guardado vale antes de conferir de novo. */
 const FRESH_MS = 7 * 24 * 60 * 60 * 1000
@@ -24,13 +26,43 @@ const TYPES: Record<string, string> = {
   'image/vnd.microsoft.icon': 'image/x-icon'
 }
 
-/** De onde vem o ícone do port; null = sem como saber (repositório fora do GitHub sem `icon`). */
-export function iconUrl(c: ProviderConfig): string | null {
-  if (c.source.kind !== 'github') return null
-  if (c.icon) return `https://raw.githubusercontent.com/${c.source.path}/HEAD/${c.icon.split('/').map(encodeURIComponent).join('/')}`
-  // tamanho 2x do maior lugar onde aparece (48px na ficha)
-  // github.com/<dono>.png leva ao avatar no tamanho pedido (o endereço direto ignora o tamanho)
-  return `https://github.com/${encodeURIComponent(c.source.path.split('/')[0])}.png?size=96`
+/** Um endereço de ícone e a fonte de onde ele vem (o download só pode sair do servidor dela). */
+export interface IconCandidate {
+  url: string
+  source: RepoSource
+}
+
+/** O ícone que uma fonte oferece: o arquivo `icon` do repo ou o avatar do dono. */
+export function iconUrlOf(source: RepoSource, icon: string | null): string {
+  const owner = encodeURIComponent(source.path.split('/')[0])
+  const file = icon?.split('/').map(encodeURIComponent).join('/')
+  if (source.kind === 'github') {
+    if (file) return `https://raw.githubusercontent.com/${source.path}/HEAD/${file}`
+    // tamanho 2x do maior lugar onde aparece (48px na ficha)
+    // github.com/<dono>.png leva ao avatar no tamanho pedido (o endereço direto ignora o tamanho)
+    return `https://github.com/${owner}.png?size=96`
+  }
+  // Gitea/Forgejo: o arquivo pela API (ramo padrão) e o avatar pela rota que redireciona para ele
+  if (file) return `${source.origin}/api/v1/repos/${source.path}/raw/${file}`
+  return `${source.origin}/user/avatar/${owner}/96`
+}
+
+/** Os ícones possíveis do port, na ordem das fontes: a principal primeiro, depois as reservas. */
+export function iconCandidates(c: ProviderConfig): IconCandidate[] {
+  const sources = c.sources?.length ? c.sources.map((s) => s.source) : [c.source]
+  const seen = new Set<string>()
+  const out: IconCandidate[] = []
+  for (const source of sources) {
+    const url = iconUrlOf(source, c.icon)
+    if (!seen.has(url)) out.push({ url, source })
+    seen.add(url)
+  }
+  return out
+}
+
+/** O ícone da fonte principal (o primeiro que o Ignite tenta). */
+export function iconUrl(c: ProviderConfig): string {
+  return iconCandidates(c)[0].url
 }
 
 /** O tipo pelo cabeçalho; o .ico do raw.githubusercontent vem como octet-stream: vale a extensão. */
@@ -51,12 +83,14 @@ interface Stored {
   at: number
 }
 
-export type FetchIcon = (url: string) => Promise<{ type: string | null; bytes: Buffer }>
+export type FetchIcon = (url: string, source: RepoSource) => Promise<{ type: string | null; bytes: Buffer }>
 
 export class PortIcons {
   /** url → o guardado */
   private stored = new Map<string, Stored & { file: string }>()
   private busy = new Set<string>()
+  /** url → quando falhou (só em memória): não tenta de novo antes de FRESH_MS, passa para a próxima fonte */
+  private failed = new Map<string, number>()
 
   constructor(
     private readonly dir: string,
@@ -80,17 +114,24 @@ export class PortIcons {
     return createHash('sha1').update(url).digest('hex').slice(0, 16)
   }
 
+  /** O guardado da primeira fonte que tem imagem. */
+  private best(c: ProviderConfig): (Stored & { file: string }) | undefined {
+    for (const { url } of iconCandidates(c)) {
+      const s = this.stored.get(url)
+      if (s) return s
+    }
+    return undefined
+  }
+
   /** Chave do ícone guardado (muda quando a imagem muda); null = ainda não há. */
   key(c: ProviderConfig): string | null {
-    const url = iconUrl(c)
-    const s = url ? this.stored.get(url) : undefined
+    const s = this.best(c)
     return s ? `${PortIcons.hash(s.url)}-${s.at}` : null
   }
 
   /** A imagem como data URL (a tela só aceita imagem de dentro do app ou data:). */
   dataUrl(c: ProviderConfig): string | null {
-    const url = iconUrl(c)
-    const s = url ? this.stored.get(url) : undefined
+    const s = this.best(c)
     if (!s) return null
     try {
       return `data:${s.type};base64,${readFileSync(s.file).toString('base64')}`
@@ -101,29 +142,50 @@ export class PortIcons {
 
   /** Baixa o que falta ou venceu, em segundo plano; um erro deixa o guardado (ou a inicial) como está. */
   async refresh(configs: ProviderConfig[]): Promise<void> {
-    const urls = [...new Set(configs.map(iconUrl).filter((u): u is string => u !== null))]
-    const due = urls.filter((u) => {
-      const s = this.stored.get(u)
-      return !this.busy.has(u) && (!s || this.now() - s.at > FRESH_MS)
-    })
-    await Promise.all(due.map((u) => this.fetchOne(u)))
+    // ports com as mesmas fontes (Larp NVIDIA e AMD) procuram uma vez só
+    const lists = new Map<string, IconCandidate[]>()
+    for (const c of configs) {
+      const list = iconCandidates(c)
+      lists.set(list.map((x) => x.url).join('\n'), list)
+    }
+    await Promise.all([...lists.values()].map((list) => this.refreshOne(list)))
   }
 
-  private async fetchOne(url: string): Promise<void> {
+  /** Vai pelas fontes em ordem até achar uma com imagem em dia; a que falha cede a vez à próxima. */
+  private async refreshOne(list: IconCandidate[]): Promise<void> {
+    for (const cand of list) {
+      const s = this.stored.get(cand.url)
+      if (s && this.now() - s.at <= FRESH_MS) return
+      if (this.busy.has(cand.url)) return // outro port já está buscando esta
+      const failedAt = this.failed.get(cand.url)
+      if (!s && failedAt !== undefined && this.now() - failedAt <= FRESH_MS) continue
+      if (await this.fetchOne(cand)) return
+      if (s) return // vencida, mas sem rede: fica a guardada desta fonte
+    }
+  }
+
+  private async fetchOne({ url, source }: IconCandidate): Promise<boolean> {
     this.busy.add(url)
     try {
-      const { type, bytes } = await this.fetchIcon(url)
+      const { type, bytes } = await this.fetchIcon(url, source)
       const kind = imageType(type, url)
-      if (!kind || bytes.length === 0 || bytes.length > MAX_BYTES) return
+      if (!kind || bytes.length === 0 || bytes.length > MAX_BYTES) {
+        this.failed.set(url, this.now())
+        return false
+      }
       mkdirSync(this.dir, { recursive: true })
       const base = join(this.dir, PortIcons.hash(url))
       const s: Stored = { url, type: kind, at: this.now() }
       await writeFile(`${base}.img`, bytes)
       await writeFile(`${base}.json`, JSON.stringify(s))
       this.stored.set(url, { ...s, file: `${base}.img` })
+      this.failed.delete(url)
       this.onChange()
+      return true
     } catch {
-      // sem rede ou sem a imagem: fica o guardado
+      // sem rede ou sem a imagem: fica o guardado (ou a próxima fonte)
+      this.failed.set(url, this.now())
+      return false
     } finally {
       this.busy.delete(url)
     }

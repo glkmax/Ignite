@@ -29,15 +29,16 @@ function assertDownloadUrl(url: string, source: RepoSource): void {
 }
 
 /**
- * Baixa o ícone de um port (do raw.githubusercontent ou do avatar do dono). Com o GitHub simulado dos testes,
- * não sai para a rede: o port fica com a inicial.
+ * Baixa o ícone de um port (arquivo do repo ou avatar do dono), do GitHub ou do próprio servidor Gitea da
+ * fonte, como os pacotes. Com o GitHub simulado dos testes, não sai para a rede: o port fica com a inicial.
  */
-export async function fetchPortIcon(url: string): Promise<{ type: string | null; bytes: Buffer }> {
+export async function fetchPortIcon(url: string, source: RepoSource): Promise<{ type: string | null; bytes: Buffer }> {
   if (!app.isPackaged && process.env.LAUNCHER_GITHUB_API) throw new Error('offline (testes)')
-  if (new URL(url).protocol !== 'https:' || !DOWNLOAD_HOSTS.some((re) => re.test(new URL(url).hostname))) throw new Error(url)
+  assertDownloadUrl(url, source)
   const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher' }, signal: AbortSignal.timeout(15000) })
-  // o redirecionamento também tem que ficar no GitHub
-  if (!res.ok || !DOWNLOAD_HOSTS.some((re) => re.test(new URL(res.url || url).hostname))) throw new Error(`${res.status}`)
+  if (!res.ok) throw new Error(`${res.status}`)
+  // o redirecionamento (avatar) também tem que ficar no mesmo servidor
+  assertDownloadUrl(res.url || url, source)
   return { type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) }
 }
 
