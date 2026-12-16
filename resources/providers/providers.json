@@ -550,6 +550,42 @@
           "run": "{port}/mothercore.exe"
         }
       ]
+    },
+    {
+      "id": "victory-bogdy",
+      "name": "VIctory Bogdy",
+      "description": {
+        "en": "VIctory Bogdy by ByBogdy: AMD-first port (NVIDIA is experimental) with Intel XeSS, AMD FSR and optional DLSS, run from its own launcher. Install the V2 runtime from the launcher's Versions page the first time; the first Play prepares the game and can take over an hour. Needs a CPU with AVX2, BMI2 and FMA.",
+        "pt-BR": "VIctory Bogdy, do ByBogdy: port feito primeiro para AMD (na NVIDIA é experimental), com Intel XeSS, AMD FSR e DLSS opcional, aberto pelo launcher próprio. Na primeira vez, instale o runtime V2 na página Versions do launcher; o primeiro Jogar prepara o jogo e pode levar mais de uma hora. Precisa de processador com AVX2, BMI2 e FMA."
+      },
+      "repo": "https://git.gtahub.st/ByBogdy/victory-bogdy",
+      "asset": "VIctory-Bogdy-Launcher.exe",
+      "saves": "{localappdata}/VIctoryBogdy/data/7952987A/saves",
+      "savesWith": [
+        "storage"
+      ],
+      "graphics": "{localappdata}/VIctoryBogdy/data/7952987A/settings.ini",
+      "setup": {
+        "json": "{localappdata}/VIctoryBogdy/launcher/config.json",
+        "set": {
+          "game_dir": "{game}"
+        }
+      },
+      "beforePlay": {
+        "json": "{localappdata}/VIctoryBogdy/launcher/config.json",
+        "set": {
+          "game_dir": "{game}"
+        }
+      },
+      "play": [
+        {
+          "label": {
+            "en": "VIctory Bogdy Launcher",
+            "pt-BR": "Launcher do VIctory Bogdy"
+          },
+          "run": "{port}/VIctory-Bogdy-Launcher.exe"
+        }
+      ]
     }
   ]
 }

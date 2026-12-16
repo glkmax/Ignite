@@ -73,6 +73,7 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 | **VODKA** | NVIDIA RTX | Larp fork by skuza tuned for frame rate and VRAM, with its own launcher. | [skuza-oss/vodka](https://github.com/skuza-oss/vodka) |
 | **MiniXS** | NVIDIA and AMD | Larp-based runtime by Androtim tuned for low RAM and VRAM use. Settings in the in-game F1 and F10 menus. | [Androtim/MiniXS](https://github.com/Androtim/MiniXS) |
 | **MotherCore** | NVIDIA RTX 20+, AMD RX 6000+, Intel Arc | Native runtime by motherforge with full DXIL translation and hardware ray tracing, with its own launcher (it downloads the DirectX Agility SDK the first time it opens). | [motherforge/mothercore](https://github.com/motherforge/mothercore) |
+| **VIctory Bogdy** | AMD (NVIDIA experimental) | AMD-first port by ByBogdy with XeSS, FSR and optional DLSS, run from its own launcher (the V2 runtime is installed from the launcher's Versions page). Needs a CPU with AVX2, BMI2 and FMA. | ByBogdy/victory-bogdy (GTAHub) |
 
 Missing one? [Request it](https://github.com/glkmax/Ignite/issues/new?template=provider-request.yml) or
 [add it yourself](CONTRIBUTING.md).
