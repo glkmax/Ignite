@@ -19,7 +19,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import { formatAgo, formatBytes, formatDate, formatNumber } from '@shared/format'
+import { formatAgo, formatBytes, formatDate, formatDateTime, formatNumber } from '@shared/format'
 import type { Messages } from '@shared/i18n'
 import type {
   ConsoleProfile,
@@ -32,6 +32,10 @@ import type {
   ProviderVersion,
   ReleaseNote,
   SaveFrom,
+  SavePoint,
+  SaveSource,
+  SaveCopy,
+  SaveSummary,
   SavesOverview
 } from '@shared/ipc'
 import { splitPortuguese } from '../lib/markdown'
@@ -366,7 +370,8 @@ function ConfirmButton({
   icon,
   onConfirm,
   disabled,
-  title
+  title,
+  onArm
 }: {
   label: string
   armedLabel: string
@@ -374,9 +379,14 @@ function ConfirmButton({
   onConfirm: () => void
   disabled?: boolean
   title?: string
+  /** called when armed (true) and when disarmed by click or timeout (false) */
+  onArm?: (armed: boolean) => void
 }): React.JSX.Element {
   const [armed, setArmed] = useState(false)
+  const onArmRef = useRef(onArm)
+  onArmRef.current = onArm
   useEffect(() => {
+    onArmRef.current?.(armed)
     if (!armed) return
     const t = setTimeout(() => setArmed(false), 4000)
     return () => clearTimeout(t)
@@ -615,6 +625,30 @@ function resumo(s: { files: number; size: number }, t: T): string {
   return `${t.files(s.files)} · ${formatBytes(s.size)}`
 }
 
+/** When the save was made: the date in the game header; without it, the files' last change. */
+function saveTime(s: SaveSummary): number | null {
+  return s.point?.savedAt ?? s.modifiedAt
+}
+
+/** Importing `from` over `current` goes back in time (1 min of slack for copies of the same save). */
+function isOlder(from: SaveSummary, current: SaveSummary | null): boolean {
+  const a = saveTime(from)
+  const b = current ? saveTime(current) : null
+  return a !== null && b !== null && a < b - 60_000
+}
+
+/** Most recent save mission and when the game saved: "Don sumiu · salvamento automático · salvo em 11 dez 2026 às 18:32". */
+function SavePointLine({ point, className, t }: { point: SavePoint | null; className: string; t: T }): React.JSX.Element | null {
+  if (!point) return null
+  const extra = [point.auto ? t.autosave : null, point.savedAt ? t.savedOn(formatDateTime(point.savedAt)) : null].filter(Boolean)
+  return (
+    <span className={className} title={t.pointHint}>
+      <span className="point__mission">{point.title}</span>
+      {extra.length > 0 && <span className="point__when"> · {extra.join(' · ')}</span>}
+    </span>
+  )
+}
+
 /** Visão dos saves (sob demanda). Recarrega ao trocar de versão instalada ou depois de uma ação. */
 function useSaves(p: ProviderInfo): [SavesOverview | null, () => void] {
   const act = useLauncher((s) => s.act)
@@ -644,6 +678,8 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
   const t = useT().providers
   const [aviso, setAviso] = useState<string | null>(null)
   const pode = p.installed !== null && p.task === null
+  // older-save warning: shown while that source's Import button is armed
+  const [olderWarning, setOlderWarning] = useState<{ key: string; text: string } | null>(null)
 
   const trazer = async (from: SaveFrom, nome: string): Promise<void> => {
     setAviso(null)
@@ -667,6 +703,26 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
 
   if (!ov) return <p className="versoes__vazio nota">{t.readingSaves}</p>
   const vazio = ov.others.length === 0 && ov.copies.length === 0
+  // ports and backups together, from the most recently made save to the oldest (undated last)
+  type Source = { kind: 'port'; s: SaveSource; key: string } | { kind: 'copy'; s: SaveCopy; key: string }
+  const sources: Source[] = [
+    ...ov.others.map((s): Source => ({ kind: 'port', s, key: `port-${s.portId}` })),
+    ...ov.copies.map((s): Source => ({ kind: 'copy', s, key: s.key }))
+  ].sort((a, b) => {
+    const ta = saveTime(a.s) ?? 0
+    const tb = saveTime(b.s) ?? 0
+    if (ta !== tb) return tb - ta
+    // same save: the port before backups; among backups, the latest stored first
+    if (a.kind !== b.kind) return a.kind === 'port' ? -1 : 1
+    return a.kind === 'copy' && b.kind === 'copy' ? b.s.createdAt - a.s.createdAt : 0
+  })
+  const current = p.installed ? ov.current : null
+  const armFor = (key: string, from: SaveSummary) => (armed: boolean): void => {
+    if (armed && current && isOlder(from, current)) {
+      const when = (x: SaveSummary): string => formatDateTime(saveTime(x) ?? 0)
+      setOlderWarning({ key, text: t.olderWarning(when(from), when(current)) })
+    } else setOlderWarning((prev) => (prev?.key === key ? null : prev))
+  }
   return (
     <div className="saves">
       <div className="saves__atual">
@@ -674,6 +730,7 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
           <p className="saves__titulo">
             {!p.installed ? t.installToUseSaves(p.name) : ov.current ? t.savesOf(p.name, p.installed.tag) : t.noSavesYet}
           </p>
+          {p.installed && ov.current?.point && <SavePointLine point={ov.current.point} className="saves__point" t={t} />}
           <p className="nota saves__meta" title={ov.path ?? undefined}>
             {p.installed && ov.current
               ? `${resumo(ov.current, t)}${ov.current.modifiedAt ? ` · ${t.modifiedAgo(formatAgo(ov.current.modifiedAt))}` : ''}`
@@ -714,62 +771,78 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
           </button>
         </div>
       </div>
+      <p className="saves__warning nota" role="alert">
+        {olderWarning?.text}
+      </p>
       {vazio ? (
         <p className="versoes__vazio nota">
           {t.noSources}
         </p>
       ) : (
         <ul className="origens" aria-label={t.sourcesFor(p.name)}>
-          {ov.others.map((o) => (
-            <li key={`port-${o.portId}`} className="origem">
-              <span className="origem__texto">
-                <span className="origem__nome">
-                  {o.portName} <span className="origem__tag">{o.tag}</span> <span className="selo" data-tom="ok">{t.current}</span>
-                </span>
-                <span className="nota origem__meta">
-                  {o.modifiedAt ? `${t.modifiedAgo(formatAgo(o.modifiedAt))} · ` : ''}
-                  {resumo(o, t)}
-                </span>
+          {sources.map((o) => {
+            const older = isOlder(o.s, current)
+            const olderBadge = older && (
+              <span className="selo" data-tom="erro" title={t.olderHint}>
+                {t.older}
               </span>
-              <ConfirmButton
-                label={t.bring}
-                armedLabel={t.confirm}
-                title={t.replaceWithPort(p.name, o.portName)}
-                icon={<ArrowDownToLine size={16} strokeWidth={2} aria-hidden="true" />}
-                disabled={!pode}
-                onConfirm={() => void trazer({ port: o.portId }, `${o.portName} ${o.tag ?? ''}`.trim())}
-              />
-              {/* lugar da lixeira das cópias: os "Trazer" ficam numa coluna só */}
-              <span className="origem__vazio" aria-hidden="true" />
-            </li>
-          ))}
-          {ov.copies.map((c) => (
-            <li key={c.key} className="origem" data-deste={c.portId === p.id || undefined}>
-              <span className="origem__texto">
-                <span className="origem__nome">
-                  {c.portName} {c.tag && <span className="origem__tag">{c.tag}</span>}
+            )
+            return o.kind === 'port' ? (
+              <li key={o.key} className="origem" data-older={older || undefined}>
+                <span className="origem__texto">
+                  <span className="origem__nome">
+                    {o.s.portName} <span className="origem__tag">{o.s.tag}</span> <span className="selo" data-tom="ok">{t.current}</span>
+                    {olderBadge}
+                  </span>
+                  <SavePointLine point={o.s.point} className="origem__point" t={t} />
+                  <span className="nota origem__meta">
+                    {o.s.modifiedAt ? `${t.modifiedAgo(formatAgo(o.s.modifiedAt))} · ` : ''}
+                    {resumo(o.s, t)}
+                  </span>
                 </span>
-                <span className="nota origem__meta">
-                  {formatAgo(c.createdAt)} · {c.note} · {resumo(c, t)}
+                <ConfirmButton
+                  label={t.bring}
+                  armedLabel={older ? t.confirmOlder : t.confirm}
+                  title={t.replaceWithPort(p.name, o.s.portName)}
+                  icon={<ArrowDownToLine size={16} strokeWidth={2} aria-hidden="true" />}
+                  disabled={!pode}
+                  onArm={armFor(o.key, o.s)}
+                  onConfirm={() => void trazer({ port: o.s.portId }, `${o.s.portName} ${o.s.tag ?? ''}`.trim())}
+                />
+                {/* lugar da lixeira das cópias: os "Trazer" ficam numa coluna só */}
+                <span className="origem__vazio" aria-hidden="true" />
+              </li>
+            ) : (
+              <li key={o.key} className="origem" data-deste={o.s.portId === p.id || undefined} data-older={older || undefined}>
+                <span className="origem__texto">
+                  <span className="origem__nome">
+                    {o.s.portName} {o.s.tag && <span className="origem__tag">{o.s.tag}</span>}
+                    {olderBadge}
+                  </span>
+                  <SavePointLine point={o.s.point} className="origem__point" t={t} />
+                  <span className="nota origem__meta">
+                    {formatAgo(o.s.createdAt)} · {o.s.note} · {resumo(o.s, t)}
+                  </span>
                 </span>
-              </span>
-              <ConfirmButton
-                label={t.bring}
-                armedLabel={t.confirm}
-                title={t.replaceWithCopy(p.name)}
-                icon={<ArrowDownToLine size={16} strokeWidth={2} aria-hidden="true" />}
-                disabled={!pode}
-                onConfirm={() => void trazer({ copy: c.key }, `${c.portName} ${c.tag ?? ''}`.trim())}
-              />
-              <ConfirmButton
-                label=""
-                armedLabel={t.deleteArmed}
-                title={t.deleteCopy}
-                icon={<Trash2 size={16} strokeWidth={2} aria-hidden="true" />}
-                onConfirm={() => void act('saves:deleteCopy', c.key).then(refresh)}
-              />
-            </li>
-          ))}
+                <ConfirmButton
+                  label={t.bring}
+                  armedLabel={older ? t.confirmOlder : t.confirm}
+                  title={t.replaceWithCopy(p.name)}
+                  icon={<ArrowDownToLine size={16} strokeWidth={2} aria-hidden="true" />}
+                  disabled={!pode}
+                  onArm={armFor(o.key, o.s)}
+                  onConfirm={() => void trazer({ copy: o.s.key }, `${o.s.portName} ${o.s.tag ?? ''}`.trim())}
+                />
+                <ConfirmButton
+                  label=""
+                  armedLabel={t.deleteArmed}
+                  title={t.deleteCopy}
+                  icon={<Trash2 size={16} strokeWidth={2} aria-hidden="true" />}
+                  onConfirm={() => void act('saves:deleteCopy', o.s.key).then(refresh)}
+                />
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>

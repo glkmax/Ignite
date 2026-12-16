@@ -317,17 +317,33 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   expect(readFileSync(join(ports, 'p1', 'meu-save.txt'), 'utf8')).toBe('progresso')
   expect(readFileSync(slot1, 'utf8')).toBe('progresso na 1.1.0')
 
+  // save slot with a header as the game writes it: mission name (UTF-16 at 0x24) and save time (0x10)
+  const headerBytes = Buffer.alloc(296)
+  // 2 h ahead: the backups (no header, dated by their files) end up older than the current save
+  headerBytes.writeUInt32LE(Math.floor(Date.now() / 1000) + 7200, 0x10)
+  headerBytes.write('(Salvamento automático) Don sumiu', 0x24, 'utf16le')
+  const headerFile = join(ports, 'p1', 'data', 'saves', '0009000000000001', 'SARC0015~f3ad', 'v246', '1')
+  mkdirSync(join(headerFile, '..'), { recursive: true })
+  writeFileSync(headerFile, headerBytes)
+
   // aba Saves: cada troca de versão guardou uma cópia, com a versão de onde os saves vieram
   await page.getByRole('tab', { name: 'Saves' }).click()
   await expect(page.locator('.saves__titulo')).toHaveText('Saves de Port Um v1.0.0')
-  await expect(page.locator('.saves__meta')).toContainText('1 arquivo')
+  await expect(page.locator('.saves__point')).toContainText('Don sumiu · salvamento automático · salvo em ')
+  // most recent save first; both backups are older than the current save
+  await expect(page.locator('.origem').first()).toContainText('antes de voltar para v1.0.0')
+  await expect(page.locator('.origem').nth(1)).toContainText('antes de atualizar para v1.1.0')
+  await expect(page.locator('.origem[data-older] .selo', { hasText: 'mais antigo' })).toHaveCount(2)
+  await expect(page.locator('.saves__meta')).toContainText('2 arquivos')
   const antesDeVoltar = page.locator('.origem', { hasText: 'antes de voltar para v1.0.0' })
   await expect(antesDeVoltar.locator('.origem__tag')).toHaveText('v1.1.0')
   await expect(page.locator('.origem', { hasText: 'antes de atualizar para v1.1.0' }).locator('.origem__tag')).toHaveText('v1.0.0')
   // trazer uma cópia pede confirmação e guarda os saves de agora antes de trocar
   writeFileSync(slot1, 'save estragado')
   await antesDeVoltar.getByRole('button', { name: 'Trazer' }).click()
-  await antesDeVoltar.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.locator('.saves__warning')).toContainText('mais antigo que o daqui')
+  await antesDeVoltar.getByRole('button', { name: 'Substituir mesmo assim' }).click()
+  await expect(page.locator('.saves__warning')).toBeEmpty()
   await expect(page.locator('.saves__aviso')).toContainText('Os que estavam aqui viraram uma cópia')
   expect(readFileSync(slot1, 'utf8')).toBe('progresso na 1.1.0')
   await expect(page.locator('.origem', { hasText: 'antes de trazer saves de cópia de Port Um v1.1.0' })).toBeVisible()

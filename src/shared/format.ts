@@ -50,6 +50,14 @@ export function formatDate(iso: string): string {
   return c.date(d.getDate(), c.months[d.getMonth()], d.getFullYear())
 }
 
+/** Local date and time: "Dec 11, 2026, 6:32 PM" / "11 dez 2026 às 18:32". Invalid → "". */
+export function formatDateTime(ms: number): string {
+  const d = new Date(ms)
+  if (!Number.isFinite(ms) || Number.isNaN(d.getTime())) return ''
+  const time = d.toLocaleTimeString(getLocale(), { hour: 'numeric', minute: '2-digit' })
+  return t().common.dateTime(formatDate(d.toISOString()), time)
+}
+
 /** Há quanto tempo: "agora", "há 5 min", "há 3 h", "ontem", "há 4 dias" (ou em inglês); mais de 30 dias → a data. */
 export function formatAgo(when: string | number, now = Date.now()): string {
   const at = typeof when === 'number' ? when : new Date(when).getTime()

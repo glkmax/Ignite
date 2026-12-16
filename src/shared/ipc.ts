@@ -216,11 +216,23 @@ export interface OptiScalerInfo {
 }
 
 /** Resumo de uma pasta de saves. */
+/** Where the game was in the most recent save, read from the slot header (file "1" in SARC…/vN). */
+export interface SavePoint {
+  /** mission name as the game shows it, without the leading "(Autosave)" part */
+  title: string
+  /** the game wrote "(…)" before the name: autosave */
+  auto: boolean
+  /** when the game made the save (ms); null = header without a valid date */
+  savedAt: number | null
+}
+
 export interface SaveSummary {
   files: number
   size: number
   /** última alteração (ms) */
   modifiedAt: number | null
+  /** null = no save slot with a readable header */
+  point: SavePoint | null
 }
 
 /** Por que a cópia foi guardada. */

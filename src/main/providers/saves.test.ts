@@ -3,9 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseProvidersConfig } from './config'
-import { KEEP_AUTO, replaceDir, SaveStore, summarize } from './saves'
+import { KEEP_AUTO, parseSaveHeader, replaceDir, SaveStore, summarize } from './saves'
 
-function pasta(files: Record<string, string>): string {
+/** Header as the game writes it: Unix seconds at 0x10, UTF-16 name from 0x24, 296 bytes. */
+function saveHeader(title: string, secs: number): Buffer {
+  const b = Buffer.alloc(296)
+  b.writeUInt32LE(6, 0)
+  b.writeUInt32LE(secs, 0x10)
+  b.write(title, 0x24, 'utf16le')
+  return b
+}
+
+function pasta(files: Record<string, string | Buffer>): string {
   const d = mkdtempSync(join(tmpdir(), 'saves-'))
   for (const [f, body] of Object.entries(files)) {
     mkdirSync(join(d, f, '..'), { recursive: true })
@@ -19,6 +28,35 @@ describe('saves', () => {
     expect(await summarize(pasta({ 'a.sav': '123', 'slot/b.sav': '45' }))).toMatchObject({ files: 2, size: 5 })
     expect(await summarize(pasta({}))).toBeNull()
     expect(await summarize(join(tmpdir(), 'nao-existe-saves-xyz'))).toBeNull()
+  })
+
+  it('reads the mission and save time from the slot header', () => {
+    // 1797024752 = 2026-12-11 21:32:32 UTC
+    expect(parseSaveHeader(saveHeader('(Salvamento automático) Don sumiu', 1797024752))).toEqual({
+      title: 'Don sumiu',
+      auto: true,
+      savedAt: 1797024752000
+    })
+    expect(parseSaveHeader(saveHeader('Curtindo a liberdade', 1797024752))).toMatchObject({ title: 'Curtindo a liberdade', auto: false })
+    // an implausible date becomes null; no name or a short file is not a header
+    expect(parseSaveHeader(saveHeader('Feng Shui', 12345))).toMatchObject({ title: 'Feng Shui', savedAt: null })
+    expect(parseSaveHeader(saveHeader('', 1797024752))).toBeNull()
+    expect(parseSaveHeader(Buffer.from('ASAV'))).toBeNull()
+  })
+
+  it('summary point comes from the last saved slot, using each slot highest version', async () => {
+    const base = '0009000000000001/00000000-0000-0000-0000-00007952987a'
+    const d = pasta({
+      [`${base}/SARC0000~aa/v11/1`]: saveHeader('Construindo uma vida', 1797010000),
+      [`${base}/SARC0000~aa/v12/1`]: saveHeader('Curtindo a liberdade', 1797020000),
+      [`${base}/SARC0015~bb/v9/1`]: saveHeader('(Salvamento automático) BuckMe', 1797090000),
+      [`${base}/SARC0015~bb/v246/1`]: saveHeader('(Salvamento automático) Don sumiu', 1797024752),
+      [`${base}/SARC0015~bb/v246/0`]: 'dados',
+      [`${base}/Player~cc/v35/1`]: saveHeader('Player', 1797099999)
+    })
+    // SARC0015 v9 has the newest date but is not the version the game loads; Player is not a save slot
+    expect((await summarize(d))?.point).toEqual({ title: 'Don sumiu', auto: true, savedAt: 1797024752000 })
+    expect((await summarize(pasta({ 'slot1.sav': 'x' })))?.point).toBeNull()
   })
 
   it('troca o conteúdo da pasta inteira (o que só existia no destino sai)', async () => {

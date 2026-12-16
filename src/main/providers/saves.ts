@@ -6,8 +6,8 @@
  */
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { SaveCopy, SaveReason, SaveSummary } from '../../shared/ipc'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import type { SaveCopy, SavePoint, SaveReason, SaveSummary } from '../../shared/ipc'
 import { t } from '../../shared/i18n'
 
 /** Cópias automáticas guardadas por port (as feitas pelo jogador não têm limite). */
@@ -28,11 +28,35 @@ export function isInside(child: string, parent: string): boolean {
   return resolve(child).toLowerCase().startsWith(resolve(parent).toLowerCase() + sep)
 }
 
-/** Arquivos, tamanho e última alteração de uma pasta; null se não existe ou está vazia. */
+/**
+ * Save slot header (file "1" in SARC…/vN): u64 at 0x10 = when the game saved (Unix seconds); at 0x24, the
+ * mission name as zero-terminated UTF-16. Autosaves come as "(Salvamento automático) Name" (the text in
+ * parentheses follows the game language). null = does not look like a header.
+ */
+export function parseSaveHeader(buf: Buffer, now = Date.now()): SavePoint | null {
+  if (buf.length < 0x28) return null
+  const raw = buf.subarray(0x24, Math.min(buf.length, 0x24 + 256) & ~1).toString('utf16le')
+  const end = raw.indexOf('\0')
+  const text = (end < 0 ? raw : raw.slice(0, end)).trim()
+  if (!text || /[\u0000-\u001f\ufffd]/.test(text)) return null
+  const m = /^\((.+?)\)\s*(.+)$/.exec(text)
+  const secs = buf.readUInt32LE(0x10) + buf.readUInt32LE(0x14) * 2 ** 32
+  // from 2000 to tomorrow: anything else is not a date (header of another format)
+  const savedAt = secs >= 946_684_800 && secs * 1000 <= now + 86_400_000 ? secs * 1000 : null
+  return { title: m ? m[2].trim() : text, auto: Boolean(m), savedAt }
+}
+
+/** Save slot: a SARC… folder (the name may have "~hash" after it) with versions v1, v2…; "1" is the header. */
+const SLOT_RE = /^SARC\d*(~|$)/i
+const VERSION_RE = /^v(\d+)$/
+
+/** Files, size, last change and the most recent save point of a folder; null if missing or empty. */
 export async function summarize(dir: string): Promise<SaveSummary | null> {
   let files = 0
   let size = 0
   let modifiedAt = 0
+  // per slot, the header of the highest version (the one the game loads)
+  const slots = new Map<string, { version: number; header: string; mtime: number }>()
   const walk = async (d: string): Promise<void> => {
     let entries
     try {
@@ -49,11 +73,30 @@ export async function summarize(dir: string): Promise<SaveSummary | null> {
         files++
         size += s.size
         modifiedAt = Math.max(modifiedAt, s.mtimeMs)
+        const v = VERSION_RE.exec(basename(d))
+        const slot = dirname(d)
+        if (e.name === '1' && v && SLOT_RE.test(basename(slot))) {
+          const version = Number(v[1])
+          const had = slots.get(slot)
+          if (!had || version > had.version) slots.set(slot, { version, header: p, mtime: s.mtimeMs })
+        }
       }
     }
   }
   await walk(dir)
-  return files > 0 ? { files, size, modifiedAt: modifiedAt || null } : null
+  if (files === 0) return null
+  let point: SavePoint | null = null
+  let pointAt = -1
+  for (const s of slots.values()) {
+    const buf = await readFile(s.header).catch(() => null)
+    const p = buf ? parseSaveHeader(buf) : null
+    const at = p?.savedAt ?? s.mtime
+    if (p && at > pointAt) {
+      point = p
+      pointAt = at
+    }
+  }
+  return { files, size, modifiedAt: modifiedAt || null, point }
 }
 
 /**
@@ -138,7 +181,7 @@ export class SaveStore {
         const dir = join(this.root, p.name, c.name)
         try {
           const meta = JSON.parse(await readFile(join(dir, 'copia.json'), 'utf8')) as Meta
-          const summary = (await summarize(join(dir, 'saves'))) ?? { files: 0, size: 0, modifiedAt: null }
+          const summary = (await summarize(join(dir, 'saves'))) ?? { files: 0, size: 0, modifiedAt: null, point: null }
           out.push({ key, ...meta, ...summary })
         } catch {
           // cópia sem descrição (pasta mexida por fora): ignora

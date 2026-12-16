@@ -1373,6 +1373,19 @@ select.campo:disabled {
   font-weight: 500;
   color: var(--tinta);
 }
+/* most recent save mission: what the player recognizes; the date sits beside it, dimmer */
+.saves__point,
+.origem__point {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--tinta-2);
+  user-select: text;
+}
+.point__mission {
+  color: var(--tinta);
+}
 .saves__meta {
   white-space: nowrap;
   overflow: hidden;
@@ -1389,6 +1402,14 @@ select.campo:disabled {
   color: var(--ok);
 }
 .saves__aviso:empty {
+  display: none;
+}
+/* importing a save older than the current one: shown while the button is armed */
+.saves__warning {
+  min-height: 0;
+  color: var(--erro);
+}
+.saves__warning:empty {
   display: none;
 }
 .saves__topo {
