@@ -121,7 +121,8 @@ describe('"saves" no providers.json', () => {
       ['vodka', '{appdata}/app.skuza.vodka/data/7952987A/saves'],
       ['minixs', '{localappdata}/victory/data/7952987A/saves'],
       ['mothercore', '{port}/data/7952987A/saves'],
-      ['victory-bogdy', '{localappdata}/VIctoryBogdy/data/7952987A/saves']
+      ['victory-bogdy', '{localappdata}/VIctoryBogdy/data/7952987A/saves'],
+      ['larp-more-better', '{port}/data/7952987A/saves']
     ])
   })
 })
