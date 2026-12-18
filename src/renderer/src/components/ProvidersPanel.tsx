@@ -649,23 +649,42 @@ function SavePointLine({ point, className, t }: { point: SavePoint | null; class
   )
 }
 
-/** Visão dos saves (sob demanda). Recarrega ao trocar de versão instalada ou depois de uma ação. */
-function useSaves(p: ProviderInfo): [SavesOverview | null, () => void] {
+/**
+ * Saves overview (on demand). Reloads when the installed version changes, after an action, and when the
+ * window becomes visible again or gets focus: the game runs detached, so Ignite can't tell when it exits,
+ * but the player comes back to the window (minimized on Play) and should see what the game just saved.
+ */
+function useSaves(p: ProviderInfo): [SavesOverview | null, () => void, boolean] {
   const act = useLauncher((s) => s.act)
   const [data, setData] = useState<SavesOverview | null>(null)
   const [n, setN] = useState(0)
+  const [loading, setLoading] = useState(false)
+  useEffect(() => {
+    const reload = (): void => {
+      if (document.visibilityState === 'visible') setN((x) => x + 1)
+    }
+    document.addEventListener('visibilitychange', reload)
+    window.addEventListener('focus', reload)
+    return () => {
+      document.removeEventListener('visibilitychange', reload)
+      window.removeEventListener('focus', reload)
+    }
+  }, [])
   const key = `${p.id}|${p.installed?.tag ?? ''}|${p.task?.kind ?? ''}|${n}`
   useEffect(() => {
     let live = true
+    setLoading(true)
     void act('saves:overview', p.id).then((o) => {
-      if (live && o) setData(o)
+      if (!live) return
+      if (o) setData(o)
+      setLoading(false)
     })
     return () => {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  return [data, () => setN((x) => x + 1)]
+  return [data, () => setN((x) => x + 1), loading]
 }
 
 /**
@@ -674,7 +693,7 @@ function useSaves(p: ProviderInfo): [SavesOverview | null, () => void] {
  */
 function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
-  const [ov, refresh] = useSaves(p)
+  const [ov, refresh, loading] = useSaves(p)
   const t = useT().providers
   const [aviso, setAviso] = useState<string | null>(null)
   const pode = p.installed !== null && p.task === null
@@ -752,6 +771,9 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
               <Archive size={16} strokeWidth={2} aria-hidden="true" /> {t.backUp}
             </button>
           )}
+          <button className="botao-texto saves__refresh" onClick={refresh} disabled={loading} title={t.refreshSavesHint}>
+            <RefreshCw size={16} strokeWidth={2} className={loading ? 'girando' : undefined} aria-hidden="true" /> {t.refreshSaves}
+          </button>
         </div>
       </div>
 

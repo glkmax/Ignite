@@ -140,6 +140,8 @@ export const en = {
   importAfterInstall: 'You can import saves from another port after installing.',
   openFolder: 'Open folder',
   backUp: 'Back up',
+  refreshSaves: 'Refresh',
+  refreshSavesHint: 'Read the saves folder again (it also refreshes on its own when you come back to Ignite)',
   importInto: (name: string) => `Import saves into ${name}`,
 
   // aba Gráficos
@@ -330,6 +332,8 @@ export const ptBR: typeof en = {
   importAfterInstall: 'Dá para trazer saves de outro port depois de instalar.',
   openFolder: 'Abrir pasta',
   backUp: 'Guardar cópia',
+  refreshSaves: 'Atualizar',
+  refreshSavesHint: 'Ler a pasta de saves de novo (também atualiza sozinho quando você volta para o Ignite)',
   importInto: (name: string) => `Trazer saves para ${name}`,
 
   graphics: 'Gráficos',

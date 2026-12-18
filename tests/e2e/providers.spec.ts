@@ -369,6 +369,14 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   // a pasta de saves nasce com a instalação (dá para abrir antes de jogar); sem save, nada para guardar
   expect(existsSync(join(ports, 'p2', 'data', 'saves'))).toBe(true)
   await expect(page.getByRole('button', { name: 'Guardar cópia' })).toHaveCount(0)
+  // the game saved while the tab was open: Atualizar reads the folder again
+  const gameSave = join(ports, 'p2', 'data', 'saves', 'slot9.sav')
+  writeFileSync(gameSave, 'saved by the game')
+  await page.locator('.saves__refresh').click()
+  await expect(page.locator('.saves__titulo')).toHaveText('Saves de Port Dois v2.0.0')
+  rmSync(gameSave)
+  await page.locator('.saves__refresh').click()
+  await expect(page.locator('.saves__titulo')).toHaveText('Nenhum save ainda')
   await app.evaluate(({ shell }) => {
     const g = globalThis as unknown as { abertas: string[] }
     g.abertas = []
