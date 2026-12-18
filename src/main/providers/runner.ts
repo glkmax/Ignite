@@ -47,6 +47,18 @@ function elevated(cmd: ReturnType<typeof command>, cwd: string | undefined): { c
   }
 }
 
+/**
+ * Whether Play starts the program hidden. Hiding only suits the console of a .bat/.cmd/.ps1 host (cmd.exe,
+ * powershell.exe): a GUI .exe started hidden gets SW_HIDE as its first show command, so the port's own launcher
+ * runs with no window at all (Larp More Better's larp-launcher.exe did).
+ */
+export function hidesOnPlay(a: Pick<ProviderAction, 'run' | 'console' | 'admin'>): boolean {
+  if (a.console) return false
+  if (a.admin) return true // the PowerShell that asks for elevation; the program itself opens visible
+  const ext = extname(a.run).toLowerCase()
+  return ext === '.bat' || ext === '.cmd' || ext === '.ps1'
+}
+
 function prepare(action: ProviderAction, env: Record<string, string>, label: string): { cmd: ReturnType<typeof command>; opts: SpawnOptions } {
   // barras mistas ("{port}/bin/x.ps1" depois de expandir) viram o formato do Windows
   const a = isAbsolute(action.run) ? { ...action, run: normalize(action.run) } : action
@@ -90,7 +102,13 @@ export function runDetached(
   if (a.clancy && portDir) return runClancy(a, env, label, portDir)
   const { cmd, opts } = prepare(a, env, label)
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd.file, cmd.args, { ...opts, detached: true, stdio: 'ignore', windowsVerbatimArguments: cmd.verbatim })
+    const child = spawn(cmd.file, cmd.args, {
+      ...opts,
+      windowsHide: hidesOnPlay(a),
+      detached: true,
+      stdio: 'ignore',
+      windowsVerbatimArguments: cmd.verbatim
+    })
     child.once('error', (err) => reject(new Error(`${label}: ${err.message}`)))
     child.once('spawn', () => {
       child.unref()
