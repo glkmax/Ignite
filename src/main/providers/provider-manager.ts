@@ -492,6 +492,17 @@ export class ProviderManager {
   }
 
   /**
+   * Takes in ports that are in the current ports folder but not on record (record lost, or a folder copied in
+   * by hand). Recorded ports stay as they are; one being installed or removed right now is left alone.
+   */
+  private adoptPorts(): void {
+    const missing = Object.entries(this.findPorts(this.portsDir)).filter(([id]) => !this.installedOf(id) && !this.tasks.has(id))
+    if (missing.length === 0) return
+    this.save({ installed: { ...this.persisted.installed, ...Object.fromEntries(missing) } })
+    this.emit(true)
+  }
+
+  /**
    * Ports already present in a folder. The version comes from the folder's index, then from the launcher's
    * own record; a port recognized only by its executable gets an unknown version (any release is an update).
    */
@@ -500,7 +511,7 @@ export class ProviderManager {
     const found: Record<string, InstalledInfo> = {}
     for (const c of this.configs) {
       const port = join(dir, c.id)
-      const present = c.play.some((a) => a.run.startsWith('{port}') && existsSync(join(port, a.run.slice('{port}'.length))))
+      const present = [...c.play, ...c.setup].some((a) => a.run.startsWith('{port}') && existsSync(join(port, a.run.slice('{port}'.length))))
       if (!present) continue
       const unknown = t().portsMain.unknownVersion
       found[c.id] = index[c.id] ?? this.persisted.installed[c.id] ?? { tag: unknown, name: unknown, publishedAt: '', prerelease: false }
@@ -586,6 +597,7 @@ export class ProviderManager {
    */
   async checkUpdates(): Promise<void> {
     if (this.checking || this.configs.length === 0) return
+    this.adoptPorts()
     this.checking = true
     this.emit(true)
     const sel = this.selectedId

@@ -25,7 +25,6 @@ async function makeManager(state: { portsDir: string | null; installed: Record<s
   writeFileSync(join(paths.userData, 'providers-state.json'), JSON.stringify(state))
   const pm = new ProviderManager({ gameDir: () => '', gameExe: () => '', gameReady: () => true, onChange: () => undefined })
   await pm.reloadConfig()
-  vi.spyOn(pm, 'checkUpdates').mockResolvedValue()
   return pm
 }
 
@@ -77,5 +76,34 @@ describe('setPortsDir', () => {
     pm.setPortsDir(ports)
     expect(vodka(pm)).toBeNull()
     expect(existsSync(join(ports, '.ignite-ports.json'))).toBe(false)
+  })
+})
+
+describe('checkUpdates', () => {
+  it('takes in unrecorded ports of the current folder and keeps the recorded ones', async () => {
+    const files = { clancy: 'Clancy Launcher.exe', 'victory-bogdy': 'VIctory-Bogdy-Launcher.exe', 'larp-more-better': 'larp-launcher.exe' }
+    for (const [id, exe] of Object.entries(files)) {
+      mkdirSync(join(ports, id), { recursive: true })
+      writeFileSync(join(ports, id, exe), 'MZ')
+    }
+    const pm = await makeManager({ portsDir: ports, installed: { vodka: record, 'larp-more-better': record } })
+    await pm.checkUpdates()
+    const installed = Object.fromEntries(pm.getState().list.filter((p) => p.installed).map((p) => [p.id, p.installed!]))
+    expect(Object.keys(installed).sort()).toEqual(['clancy', 'larp-more-better', 'victory-bogdy', 'vodka'])
+    expect(installed.vodka).toEqual(record)
+    expect(installed['larp-more-better']).toEqual(record)
+    expect(installed.clancy.publishedAt).toBe('')
+    expect(Object.keys(JSON.parse(readFileSync(join(ports, '.ignite-ports.json'), 'utf8'))).sort()).toEqual(Object.keys(installed).sort())
+  })
+
+  it('leaves a port alone while it is being installed or removed', async () => {
+    const pm = await makeManager({ portsDir: ports, installed: {} })
+    const tasks = (pm as unknown as { tasks: Map<string, unknown> }).tasks
+    tasks.set('vodka', { kind: 'extract', fraction: null, done: 0, total: 0, tag: 'v1' })
+    await pm.checkUpdates()
+    expect(vodka(pm)).toBeNull()
+    tasks.delete('vodka')
+    await pm.checkUpdates()
+    expect(vodka(pm)).not.toBeNull()
   })
 })
