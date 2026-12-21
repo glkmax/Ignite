@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -363,6 +363,27 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   await expect.poll(() => readFileSync(join(game, 'jogou.txt'), 'utf8').trim()).toBe('p2 v2.0.0')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
 
+  // opening a port whose saves are behind another port's: the ficha asks to bring the newest one
+  const oferta = page.locator('.save-novo')
+  await expect(oferta).toContainText('Port Um v1.0.0 tem um save mais novo. Trazer para Port Dois?')
+  // Port Um's saves came back from a backup without a slot header: dated by the files
+  await expect(oferta.locator('.save-novo__meta')).toHaveText('alterados agora · nenhum aqui ainda')
+  for (const [w, h] of [[1024, 600], [1280, 720]] as const) {
+    await app.evaluate(({ BrowserWindow }, [cw, ch]) => BrowserWindow.getAllWindows()[0].setContentSize(cw, ch), [w, h])
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `test-results/providers-save-novo-${w}.png` })
+    const fit = await page.evaluate(() => {
+      const r = (s: string): DOMRect => document.querySelector(s)!.getBoundingClientRect()
+      const o = document.querySelector<HTMLElement>('.save-novo')!
+      const meta = r('.save-novo__meta')
+      const acoes = r('.save-novo__acoes')
+      return { overflow: o.scrollWidth > o.clientWidth + 1 || meta.right > acoes.left, timeline: Math.round(r('.linha-versoes').height), panel: r('.comando').bottom <= r('.cena').bottom + 1 }
+    })
+    expect(fit.overflow).toBe(false)
+    expect(fit.panel).toBe(true)
+    expect(fit.timeline).toBeGreaterThanOrEqual(120)
+  }
+
   // levar os saves de um port para outro
   await page.getByRole('tab', { name: 'Saves' }).click()
   await expect(page.locator('.saves__titulo')).toHaveText('Nenhum save ainda')
@@ -384,12 +405,12 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   })
   await page.getByRole('button', { name: 'Abrir pasta' }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as unknown as { abertas: string[] }).abertas)).toEqual([join(ports, 'p2', 'data', 'saves')])
-  const deUm = page.locator('.origem', { hasText: 'atuais' })
-  await expect(deUm).toContainText('Port Um')
-  await deUm.getByRole('button', { name: 'Trazer' }).click()
-  await deUm.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.locator('.origem', { hasText: 'atuais' })).toContainText('Port Um')
+  // one click in the offer brings them (nothing here to back up), and the offer goes away
+  await oferta.getByRole('button', { name: 'Trazer save' }).click()
+  await expect(page.locator('.save-novo__feito')).toHaveText('Saves de Port Um v1.0.0 trazidos para Port Dois.')
+  await expect(oferta).toHaveCount(0)
   await expect(page.locator('.saves__titulo')).toHaveText('Saves de Port Dois v2.0.0')
-  await expect(page.locator('.saves__aviso')).toHaveText('Saves de Port Um v1.0.0 trazidos para Port Dois.')
   expect(readFileSync(join(ports, 'p2', 'data', 'saves', 'slot1.sav'), 'utf8')).toBe('progresso na 1.1.0')
   // port instalado fora do launcher: escolhe a pasta dele e o launcher acha data\saves lá dentro
   const escolher = (d: string): Promise<void> =>
@@ -410,6 +431,16 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   expect(readFileSync(join(ports, 'p2', 'data', 'saves', 'slot1.sav'), 'utf8')).toBe('progresso do port solto')
   await expect(page.locator('.origem', { hasText: `antes de trazer saves de ${join(solto, 'data', 'saves')}` })).toBeVisible()
   await page.screenshot({ path: 'test-results/providers-saves.png' })
+  // Port Um saves again later: its save is now newer than the ones from that folder, so it asks again;
+  // "Agora não" hides it for this pair of saves
+  const later = new Date(Date.now() + 3_600_000)
+  utimesSync(join(ports, 'p1', 'data', 'saves', 'slot1.sav'), later, later)
+  await page.locator('.saves__refresh').click()
+  await expect(oferta).toContainText('Port Um v1.0.0 tem um save mais novo')
+  await expect(oferta.locator('.save-novo__meta')).toContainText('aqui: salvo em ')
+  await oferta.getByRole('button', { name: 'Agora não' }).click()
+  await expect(oferta).toHaveCount(0)
+  expect(readFileSync(join(ports, 'p2', 'data', 'saves', 'slot1.sav'), 'utf8')).toBe('progresso do port solto')
   await page.getByRole('tab', { name: /Versões/ }).click()
 
   // repositório inexistente: explica e não deixa instalar

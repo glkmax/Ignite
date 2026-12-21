@@ -126,11 +126,24 @@ Tema: **só escuro, por decisão.** O céu é o palco; tema claro apagaria o wal
 - **Abas da ficha (`.aba`):** Versões · Saves · Gráficos (só nos ports com `graphics` no providers.json), rótulo 13px maiúsculo; a escolhida em tinta com traço de
   gradiente embaixo. As duas ocupam o mesmo lugar (rolam por dentro); o rodapé com Jogar não muda. A aba
   escolhida vale para todos os ports (quem compara saves continua em Saves ao trocar de port).
-- **Saves (`.saves`):** em cima, os saves de agora (arquivos · tamanho · alterados há X · caminho) com
+- **Saves (`.saves`):** a ficha lê os saves ao abrir o port (para a pergunta do save mais novo) e a aba usa a
+  mesma leitura (relê ao abrir a aba). Em cima, os saves de agora (arquivos · tamanho · alterados há X · caminho) com
   Abrir pasta / Guardar cópia. Embaixo, "Trazer saves para X": os atuais de outros ports (selo "atuais")
   e as cópias guardadas (port, versão em display, quando e por quê). Trazer e Apagar pedem segundo clique;
   os "Trazer" ficam numa coluna só (a linha sem lixeira guarda o lugar dela). Trazer sempre guarda os
   saves de agora numa cópia antes; o launcher também guarda antes de atualizar, voltar versão e remover.
+- **Save mais novo em outro port (`.save-novo`):** ao abrir um port instalado, se outro port instalado tem um save
+  mais recente (pela data que o jogo grava no save; sem ela, a dos arquivos; diferença de até 1 min é o mesmo
+  save) ou este ainda não tem nenhum, a ficha pergunta, entre a descrição e as abas: "Port Um v1.0.0 tem um save
+  mais novo. Trazer para Port Dois?". Não é card: é uma linha entre dois fios `--linha`, com 16px de respiro
+  em cima e embaixo (8px em janela baixa, até 680px), com o **anel dourado**
+  da linha do tempo (mais novo = dourado, para versão e para save). Pergunta na 1ª linha; na 2ª, a missão e quando
+  foi salvo e "aqui: salvo em …". Os botões ficam numa coluna à direita, centralizados na altura das duas linhas: "Trazer save" (botão contorno, um clique, porque a linha já é a pergunta;
+  os saves daqui viram cópia antes, como na aba) e o X "Agora não" (ícone de 44px com nome). Sem espaço, a missão
+  corta antes da data. Some com o port ocupado. "Agora não" e "Trazer" encerram aquele par de saves na sessão;
+  save novo lá ou aqui pergunta de novo. Depois de trazer, a mesma linha mostra o resultado em verde-água por 6s.
+  Com o aviso estreito (até 560px, janela perto de 1024) os botões descem para a 2ª linha, ao lado da data, e a
+  pergunta fica numa linha só: em 1024×600 a linha do tempo continua com ≥ 120px (há teste).
 - **Gráficos (`.graficos`):** em cima, o perfil global (guardar as configurações deste port; aplicar o perfil
   com a contagem de mudanças; aplicar sozinho ao jogar) e o que ficou de fora e por quê (o port não tem a opção
   ou não aceita o valor). Embaixo, as opções que o próprio `settings.ini` do port descreve: nome, chave em mono

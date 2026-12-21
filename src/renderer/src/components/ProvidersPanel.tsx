@@ -39,6 +39,7 @@ import type {
   SavesOverview
 } from '@shared/ipc'
 import { splitPortuguese } from '../lib/markdown'
+import { isOlder, newerSaveSource, offerKey, saveTime } from '../lib/saves'
 import { useLauncher, useT } from '../store/launcher'
 import { Markdown } from './Markdown'
 import { Tabular } from './Tabular'
@@ -500,7 +501,19 @@ type Aba = 'versoes' | 'saves' | 'graficos'
  * Miolo da ficha: abas Versões (linha do tempo com changelog), Saves e Gráficos. As duas ocupam o mesmo lugar e
  * rolam por dentro; o rodapé (Jogar) fica.
  */
-function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrerelease: boolean; aba: Aba; setAba: (a: Aba) => void }): React.JSX.Element {
+function Secoes({
+  p,
+  showPrerelease,
+  aba,
+  setAba,
+  saves
+}: {
+  p: ProviderInfo
+  showPrerelease: boolean
+  aba: Aba
+  setAba: (a: Aba) => void
+  saves: SavesData
+}): React.JSX.Element {
   const act = useLauncher((s) => s.act)
   const t = useT().providers
   const versions = visibleVersions(p, showPrerelease)
@@ -552,7 +565,7 @@ function Secoes({ p, showPrerelease, aba, setAba }: { p: ProviderInfo; showPrere
         {atual === 'versoes' ? (
           <LinhaDoTempo p={p} showPrerelease={showPrerelease} />
         ) : atual === 'saves' ? (
-          <SavesView p={p} />
+          <SavesView p={p} saves={saves} />
         ) : (
           <GraficosView p={p} />
         )}
@@ -625,18 +638,6 @@ function resumo(s: { files: number; size: number }, t: T): string {
   return `${t.files(s.files)} · ${formatBytes(s.size)}`
 }
 
-/** When the save was made: the date in the game header; without it, the files' last change. */
-function saveTime(s: SaveSummary): number | null {
-  return s.point?.savedAt ?? s.modifiedAt
-}
-
-/** Importing `from` over `current` goes back in time (1 min of slack for copies of the same save). */
-function isOlder(from: SaveSummary, current: SaveSummary | null): boolean {
-  const a = saveTime(from)
-  const b = current ? saveTime(current) : null
-  return a !== null && b !== null && a < b - 60_000
-}
-
 /** Most recent save mission and when the game saved: "Don sumiu · salvamento automático · salvo em 11 dez 2026 às 18:32". */
 function SavePointLine({ point, className, t }: { point: SavePoint | null; className: string; t: T }): React.JSX.Element | null {
   if (!point) return null
@@ -649,14 +650,17 @@ function SavePointLine({ point, className, t }: { point: SavePoint | null; class
   )
 }
 
+type SavesData = { ov: SavesOverview | null; refresh: () => void; loading: boolean; error: string | null }
+
 /**
- * Saves overview (on demand). Reloads when the installed version changes, after an action, and when the
- * window becomes visible again or gets focus: the game runs detached, so Ignite can't tell when it exits,
- * but the player comes back to the window (minimized on Play) and should see what the game just saved.
+ * Saves overview, read when the port is opened (for the newer-save offer and the Saves tab). Reloads when the
+ * installed version changes, after an action, and when the window becomes visible again or gets focus: the
+ * game runs detached, so Ignite can't tell when it exits, but the player comes back to the window (minimized
+ * on Play) and should see what the game just saved. A quiet read: it never clears or sets the action error.
  */
-function useSaves(p: ProviderInfo): [SavesOverview | null, () => void, boolean] {
-  const act = useLauncher((s) => s.act)
+function useSaves(p: ProviderInfo): SavesData {
   const [data, setData] = useState<SavesOverview | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [n, setN] = useState(0)
   const [loading, setLoading] = useState(false)
   useEffect(() => {
@@ -670,13 +674,17 @@ function useSaves(p: ProviderInfo): [SavesOverview | null, () => void, boolean] 
       window.removeEventListener('focus', reload)
     }
   }, [])
-  const key = `${p.id}|${p.installed?.tag ?? ''}|${p.task?.kind ?? ''}|${n}`
+  const key = `${p.id}|${p.hasSaves}|${p.installed?.tag ?? ''}|${p.task?.kind ?? ''}|${n}`
   useEffect(() => {
+    if (!p.hasSaves) return
     let live = true
     setLoading(true)
-    void act('saves:overview', p.id).then((o) => {
+    void window.launcher.invoke('saves:overview', p.id).then((r) => {
       if (!live) return
-      if (o) setData(o)
+      if (r.ok) {
+        setData(r.data)
+        setError(null)
+      } else setError(r.error)
       setLoading(false)
     })
     return () => {
@@ -684,16 +692,99 @@ function useSaves(p: ProviderInfo): [SavesOverview | null, () => void, boolean] 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  return [data, () => setN((x) => x + 1), loading]
+  return { ov: data, refresh: () => setN((x) => x + 1), loading, error }
+}
+
+/** Offers turned down with "Not now" or already brought, for this session (see offerKey). */
+const settledOffers = new Set<string>()
+
+/**
+ * On opening a port: another installed port has a more recent save (or this one has none). Asks in the
+ * ficha, above the tabs; one click imports it (the saves here become a backup first, as in the Saves tab).
+ */
+function NewerSaveOffer({ p, saves }: { p: ProviderInfo; saves: SavesData }): React.JSX.Element | null {
+  const act = useLauncher((s) => s.act)
+  const t = useT().providers
+  const [, setSettled] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
+  useEffect(() => {
+    if (!done) return
+    const id = setTimeout(() => setDone(null), 6000)
+    return () => clearTimeout(id)
+  }, [done])
+
+  const ov = saves.ov
+  const src = p.installed && ov && p.task === null ? newerSaveSource(ov) : null
+  const key = src && ov ? offerKey(p.id, src, ov.current) : null
+  if (!src || !ov || !key || settledOffers.has(key)) {
+    return done ? (
+      <p className="save-novo__feito nota" role="status">
+        {done}
+      </p>
+    ) : null
+  }
+  const here = ov.current ? saveTime(ov.current) : null
+  const name = `${src.portName} ${src.tag ?? ''}`.trim()
+  const settle = (): void => {
+    settledOffers.add(key)
+    setSettled((x) => x + 1)
+  }
+
+  const bring = async (): Promise<void> => {
+    setBusy(true)
+    const r = await act('saves:restore', p.id, { port: src.portId })
+    setBusy(false)
+    // undefined = failed (the error shows in the ficha); null = imported, nothing here to back up
+    if (r !== undefined) {
+      setDone(t.savesImported(name, p.name, Boolean(r)))
+      settle()
+    }
+    saves.refresh()
+  }
+  return (
+    <section className="save-novo" aria-label={t.newerSaveLabel(src.portName)}>
+      <span className="save-novo__ponto" aria-hidden="true" />
+      <div className="save-novo__texto">
+        <p className="save-novo__titulo">{t.newerSaveTitle(src.portName, src.tag, p.name)}</p>
+        <p className="nota save-novo__meta">
+          {src.point ? (
+            <SavePointLine point={src.point} className="save-novo__point" t={t} />
+          ) : (
+            src.modifiedAt !== null && <span>{t.modifiedAgo(formatAgo(src.modifiedAt))}</span>
+          )}
+          <span className="save-novo__aqui">{'\u00a0· '}{here !== null ? t.newerSaveHere(formatDateTime(here)) : t.newerSaveHereNone}</span>
+        </p>
+      </div>
+      <div className="save-novo__acoes">
+        <button className="botao" onClick={() => void bring()} disabled={busy} title={t.newerSaveHint(p.name)}>
+          {busy ? (
+            <LoaderCircle size={16} strokeWidth={2} className="girando" aria-hidden="true" />
+          ) : (
+            <ArrowDownToLine size={16} strokeWidth={2} aria-hidden="true" />
+          )}
+          {busy ? t.bringingNewer : t.bringNewer}
+        </button>
+        <button className="botao-texto botao-icone" disabled={busy} onClick={settle} title={t.notNow} aria-label={t.notNow}>
+          <X size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  )
 }
 
 /**
  * Aba Saves: os saves de agora (abrir a pasta, guardar cópia) e de onde trazer outros: os atuais de
  * outro port ou uma cópia guardada (de qualquer port e versão). Trazer guarda os atuais antes.
  */
-function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
+function SavesView({ p, saves }: { p: ProviderInfo; saves: SavesData }): React.JSX.Element {
   const act = useLauncher((s) => s.act)
-  const [ov, refresh, loading] = useSaves(p)
+  const { ov, refresh, loading, error } = saves
+  // opening the tab reads the folder again, as it did when the tab owned the read
+  useEffect(() => {
+    refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const t = useT().providers
   const [aviso, setAviso] = useState<string | null>(null)
   const pode = p.installed !== null && p.task === null
@@ -720,7 +811,7 @@ function SavesView({ p }: { p: ProviderInfo }): React.JSX.Element {
     refresh()
   }
 
-  if (!ov) return <p className="versoes__vazio nota">{t.readingSaves}</p>
+  if (!ov) return <p className="versoes__vazio nota">{error ?? t.readingSaves}</p>
   const vazio = ov.others.length === 0 && ov.copies.length === 0
   // ports and backups together, from the most recently made save to the oldest (undated last)
   type Source = { kind: 'port'; s: SaveSource; key: string } | { kind: 'copy'; s: SaveCopy; key: string }
@@ -1391,6 +1482,7 @@ function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: Pro
   const v = p.versions.find((x) => x.tag === chosen)
   const busy = p.task !== null
   const t = useT().providers
+  const saves = useSaves(p)
   const status = [
     p.installed ? t.installedTag(p.installed.tag) : t.notInstalled,
     p.fetching ? t.querying(p.site) : p.checkedAt ? t.checkedAgo(formatAgo(p.checkedAt)) : null
@@ -1439,8 +1531,9 @@ function Ficha({ p, showPrerelease, aba, setAba, pcGpu, portwatchUrl }: { p: Pro
       <PortwatchLine p={p} gpu={pcGpu} url={portwatchUrl} />
       <ActivityLine p={p} gpu={pcGpu} />
       <OptiScalerLine p={p} />
+      <NewerSaveOffer p={p} saves={saves} />
 
-      <Secoes p={p} showPrerelease={showPrerelease} aba={aba} setAba={setAba} />
+      <Secoes p={p} showPrerelease={showPrerelease} aba={aba} setAba={setAba} saves={saves} />
 
       <footer className="ficha__rodape">
         <div className="ficha__versao">
