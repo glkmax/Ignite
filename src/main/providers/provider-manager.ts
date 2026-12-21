@@ -26,6 +26,7 @@ import type {
 } from '../../shared/ipc'
 import { expandAction, expandTokens, parseProvidersConfig, parseRepo, type ProviderAction, type ProviderConfig, type RepoRef, type RepoSource, type TokenContext } from './config'
 import { displayPath, replaceDir, SaveStore, summarize } from './saves'
+import { detectPorts } from './detect'
 import { extractArchive, extractInto, listFiles } from './extract'
 import {
   applyOpti,
@@ -73,6 +74,8 @@ interface InstalledInfo {
   name: string
   publishedAt: string
   prerelease: boolean
+  /** folder inside the ports folder, when it isn't the port's id (a port found under another name) */
+  dir?: string
 }
 
 interface Persisted {
@@ -147,7 +150,7 @@ function readPortsIndex(dir: string): Record<string, InstalledInfo> {
   const out: Record<string, InstalledInfo> = {}
   for (const [id, v] of Object.entries(raw)) {
     if (!v || typeof v.tag !== 'string' || !v.tag || typeof v.publishedAt !== 'string') continue
-    out[id] = { tag: v.tag, name: typeof v.name === 'string' ? v.name : v.tag, publishedAt: v.publishedAt, prerelease: v.prerelease === true }
+    out[id] = { tag: v.tag, name: typeof v.name === 'string' ? v.name : v.tag, publishedAt: v.publishedAt, prerelease: v.prerelease === true, ...(typeof v.dir === 'string' ? { dir: v.dir } : {}) }
   }
   return out
 }
@@ -251,7 +254,7 @@ export class ProviderManager {
     return !this.presetPortsDir && this.persisted.portsDir === null
   }
   private portDir(id: string): string {
-    return join(this.portsDir, id)
+    return join(this.portsDir, this.persisted.installed[id]?.dir ?? id)
   }
   get hasProviders(): boolean {
     return this.configs.length > 0
@@ -364,6 +367,8 @@ export class ProviderManager {
 
   setGpu(gpu: GpuVendor | null): void {
     this.gpu = gpu
+    // the GPU settles which variant a folder is (Larp NVIDIA or AMD)
+    this.adoptPorts()
     this.emit(true)
   }
 
@@ -504,17 +509,17 @@ export class ProviderManager {
 
   /**
    * Ports already present in a folder. The version comes from the folder's index, then from the launcher's
-   * own record; a port recognized only by its executable gets an unknown version (any release is an update).
+   * own record, if they are about that same folder; otherwise it is unknown (any release is an update).
    */
-  private findPorts(dir: string): Record<string, InstalledInfo> {
-    const index = readPortsIndex(dir)
+  private findPorts(root: string): Record<string, InstalledInfo> {
+    const index = readPortsIndex(root)
+    const unknown = t().portsMain.unknownVersion
     const found: Record<string, InstalledInfo> = {}
-    for (const c of this.configs) {
-      const port = join(dir, c.id)
-      const present = [...c.play, ...c.setup].some((a) => a.run.startsWith('{port}') && existsSync(join(port, a.run.slice('{port}'.length))))
-      if (!present) continue
-      const unknown = t().portsMain.unknownVersion
-      found[c.id] = index[c.id] ?? this.persisted.installed[c.id] ?? { tag: unknown, name: unknown, publishedAt: '', prerelease: false }
+    for (const [id, at] of Object.entries(detectPorts(root, this.configs, this.gpu))) {
+      const same = (r: InstalledInfo | undefined): boolean => !!r && (r.dir ?? id).toLowerCase() === at.toLowerCase()
+      const known = [index[id], this.persisted.installed[id]].find(same)
+      const info = known ?? { tag: unknown, name: unknown, publishedAt: '', prerelease: false }
+      found[id] = { tag: info.tag, name: info.name, publishedAt: info.publishedAt, prerelease: info.prerelease, ...(at.toLowerCase() === id.toLowerCase() ? {} : { dir: at }) }
     }
     return found
   }
@@ -1170,7 +1175,7 @@ export class ProviderManager {
       const savesDir = this.savesDir(c)
       if (savesDir) await mkdir(savesDir, { recursive: true })
       this.save({
-        installed: { ...this.persisted.installed, [id]: { tag: release.tag, name: release.name, publishedAt: release.publishedAt, prerelease: release.prerelease } },
+        installed: { ...this.persisted.installed, [id]: { ...this.persisted.installed[id], tag: release.tag, name: release.name, publishedAt: release.publishedAt, prerelease: release.prerelease } },
         selected: this.persisted.selected ?? id
       })
       const steps = c.setup.filter((a) => !(a.once && wasInstalled) && this.gpuMatches(a.gpu))

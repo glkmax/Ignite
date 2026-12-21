@@ -107,3 +107,23 @@ describe('checkUpdates', () => {
     expect(vodka(pm)).not.toBeNull()
   })
 })
+
+describe('a port found under another folder name', () => {
+  it('is used and removed in that folder, and remembered after a restart', async () => {
+    mkdirSync(join(ports, 'Clancy-1.7.0'), { recursive: true })
+    writeFileSync(join(ports, 'Clancy-1.7.0', 'Clancy Launcher.exe'), 'MZ')
+    mkdirSync(join(ports, 'Clancy-1.7.0', 'bin'))
+    writeFileSync(join(ports, 'Clancy-1.7.0', 'bin', 'clancy.exe'), 'MZ')
+    const pm = await makeManager({ portsDir: ports, installed: { vodka: record } })
+    await pm.checkUpdates()
+    expect(pm.folderOf('clancy')).toBe(join(ports, 'Clancy-1.7.0'))
+
+    const state = JSON.parse(readFileSync(join(paths.userData, 'providers-state.json'), 'utf8'))
+    const again = await makeManager(state)
+    expect(again.folderOf('clancy')).toBe(join(ports, 'Clancy-1.7.0'))
+    await again.uninstall('clancy')
+    expect(existsSync(join(ports, 'Clancy-1.7.0'))).toBe(false)
+    expect(existsSync(join(ports, 'vodka', 'vodka-launcher.exe'))).toBe(true)
+    expect(again.folderOf('clancy')).toBe(join(ports, 'clancy'))
+  })
+})
