@@ -80,3 +80,12 @@ export async function setIniKeys(file: string, set: Record<string, string>, form
   await writeFile(tmp, after, 'utf8')
   await rename(tmp, file)
 }
+
+/** Writes the whole file (created if missing), through a temp file; untouched when it already holds `content`. */
+export async function setTextFile(file: string, content: string): Promise<void> {
+  if (existsSync(file) && (await readFile(file, 'utf8')) === content) return
+  await mkdir(dirname(file), { recursive: true })
+  const tmp = `${file}.launcher-tmp`
+  await writeFile(tmp, content, 'utf8')
+  await rename(tmp, file)
+}

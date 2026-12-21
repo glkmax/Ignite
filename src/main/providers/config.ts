@@ -9,14 +9,16 @@ import { getLocale, LOCALES, t, type Locale } from '../../shared/i18n'
  * game_dir no launcher.ini) ou JSON (`json`, chave com pontos = objeto dentro de objeto, ex.: paths.gameDir).
  */
 export interface IniEdit {
-  format: 'ini' | 'json'
+  format: 'ini' | 'json' | 'text'
   /** arquivo; aceita marcadores. Criado se não existir. */
   file: string
   /** chave → valor; os valores aceitam marcadores ({game} = pasta do jogo) */
   set: Record<string, string>
+  /** `text` only: the whole file content (accepts placeholders), e.g. a game-dir.txt holding just {game} */
+  content?: string
 }
 
-/** Um passo: executar .exe, .bat/.cmd ou .ps1 (`run`) ou, em setup/beforePlay, gravar um .ini ou .json (`ini`/`json`). */
+/** Um passo: executar .exe, .bat/.cmd ou .ps1 (`run`) ou, em setup/beforePlay, gravar um .ini, .json ou texto (`ini`/`json`/`text`). */
 export interface ProviderAction {
   /** arquivo a executar; aceita marcadores {game} {exe} {port} {ports}. Vazio quando o passo é `ini`/`json`. */
   run: string
@@ -230,21 +232,35 @@ function parseIni(format: 'ini' | 'json', v: unknown, set: unknown, where: strin
   return { format, file, set: set as Record<string, string> }
 }
 
+/** `{ "text": file, "content": "…" }`: writes the whole file, for a port that reads a bare value from it. */
+function parseText(v: unknown, content: unknown, where: string): IniEdit {
+  const file = str(v, `${where}.text`, true)!
+  if (typeof content !== 'string') fail(`${where}.content`, t().portsConfig.config.mustBeText)
+  return { format: 'text', file, set: {}, content: content as string }
+}
+
 function parseAction(v: unknown, where: string, allowIni: boolean): ProviderAction {
   // atalho: "play": "{port}\\jogar.bat"
   if (typeof v === 'string') v = { run: v }
   const m = t().portsConfig.config
   if (typeof v !== 'object' || Array.isArray(v)) fail(where, m.actionShape)
   const o = v as Record<string, unknown>
-  for (const k of ['ini', 'json'] as const) if (o[k] !== undefined && !allowIni) fail(`${where}.${k}`, m.iniOnlyInSetup)
-  if ([o.run, o.ini, o.json].filter((x) => x !== undefined).length > 1) fail(where, m.runOrIni)
+  for (const k of ['ini', 'json', 'text'] as const) if (o[k] !== undefined && !allowIni) fail(`${where}.${k}`, m.iniOnlyInSetup)
+  if ([o.run, o.ini, o.json, o.text].filter((x) => x !== undefined).length > 1) fail(where, m.runOrIni)
   let clancy: ProviderAction['clancy'] = null
   if (o.clancy !== undefined) {
     if (allowIni) fail(`${where}.clancy`, m.clancyOnlyInPlay)
     if (o.clancy !== 'series-x' && o.clancy !== 'series-s' && o.clancy !== 'ini') fail(`${where}.clancy`, m.clancyValue)
     clancy = o.clancy as ProviderAction['clancy']
   }
-  const ini = o.ini !== undefined ? parseIni('ini', o.ini, o.set, where) : o.json !== undefined ? parseIni('json', o.json, o.set, where) : null
+  const ini =
+    o.ini !== undefined
+      ? parseIni('ini', o.ini, o.set, where)
+      : o.json !== undefined
+        ? parseIni('json', o.json, o.set, where)
+        : o.text !== undefined
+          ? parseText(o.text, o.content, where)
+          : null
   // jogar como o Clancy: o executável padrão é o clancy.exe do pacote
   const run = ini ? '' : clancy && o.run === undefined ? '{port}/bin/clancy.exe' : str(o.run, `${where}.run`, true)!
   const args = o.args ?? []
@@ -439,7 +455,14 @@ export function expandTokens(value: string, ctx: TokenContext): string {
 export function expandAction(a: ProviderAction, ctx: TokenContext): ProviderAction {
   return {
     run: a.run ? expandTokens(a.run, ctx) : '',
-    ini: a.ini ? { format: a.ini.format, file: expandTokens(a.ini.file, ctx), set: Object.fromEntries(Object.entries(a.ini.set).map(([k, v]) => [k, expandTokens(v, ctx)])) } : null,
+    ini: a.ini
+      ? {
+          format: a.ini.format,
+          file: expandTokens(a.ini.file, ctx),
+          set: Object.fromEntries(Object.entries(a.ini.set).map(([k, v]) => [k, expandTokens(v, ctx)])),
+          ...(a.ini.content !== undefined ? { content: expandTokens(a.ini.content, ctx) } : {})
+        }
+      : null,
     args: a.args.map((x) => expandTokens(x, ctx)),
     cwd: a.cwd ? expandTokens(a.cwd, ctx) : null,
     console: a.console,

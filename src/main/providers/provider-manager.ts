@@ -47,7 +47,7 @@ import { activityFor, comparableFps, type ActivityData } from '../portwatch/acti
 import { byRanking } from '../portwatch/order'
 import { bestBy, fpsPageUrl, gpuLabel, recommend, recommendByFps, statsFor, type PcSpecs, type PortwatchData } from '../portwatch/portwatch'
 import { runAndWait, runDetached } from './runner'
-import { setIniKeys } from './ini'
+import { setIniKeys, setTextFile } from './ini'
 import {
   CLANCY_FOLDED_KEYS,
   ClancyChoiceError,
@@ -330,12 +330,13 @@ export class ProviderManager {
     return info && existsSync(this.portDir(id)) ? info : null
   }
 
-  /** Um passo de setup/beforePlay: grava o .ini/.json ou executa o arquivo e devolve o código de saída. */
+  /** Um passo de setup/beforePlay: grava o .ini/.json/texto ou executa o arquivo e devolve o código de saída. */
   private async runStep(action: ProviderAction, env: Record<string, string>, id: string, what: string): Promise<number> {
     if (!action.ini) return runAndWait(action, env, this.logFile(id), what)
-    const { file, set, format } = action.ini
-    await setIniKeys(file, set, format)
-    const keys = Object.entries(set).map(([k, v]) => `${k} = ${v}`).join(', ')
+    const { file, set, format, content } = action.ini
+    if (format === 'text') await setTextFile(file, content ?? '')
+    else await setIniKeys(file, set, format)
+    const keys = format === 'text' ? JSON.stringify(content ?? '') : Object.entries(set).map(([k, v]) => `${k} = ${v}`).join(', ')
     await appendFile(this.logFile(id), `[${new Date().toISOString()}] ${what}: ${file} ← ${keys}\n`).catch(() => undefined)
     return 0
   }

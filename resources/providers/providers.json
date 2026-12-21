@@ -597,9 +597,12 @@
         "pt-BR": "Port baseado no Larp para qualquer placa, com launcher próprio (perfis PS5 Pro, Series X e Series S), DLSS e geração de quadros na NVIDIA. Precisa de processador com AVX2 (x86-64-v3). A primeira partida monta o cache de shaders e demora."
       },
       "repo": "larp-more-better/larp-more-better",
-      "asset": "larp-more-better-*-universal.zip",
+      "asset": "LarpMoreBetter-*.zip",
       "preserve": [
         "data",
+        "lmb.toml",
+        "lmb.toml.bak",
+        "cache-v07",
         "cache-v06",
         "logs",
         "game-dir.txt",
@@ -611,13 +614,8 @@
       "graphics": "{port}/data/7952987A/settings.ini",
       "setup": [
         {
-          "run": "{port}/bin/configure.ps1",
-          "args": [
-            "-GameDir",
-            "{game}",
-            "-NoStreamline",
-            "-NoNvidia"
-          ]
+          "text": "{port}/game-dir.txt",
+          "content": "{game}"
         },
         {
           "run": "{port}/bin/larp.exe",
@@ -633,13 +631,8 @@
         }
       ],
       "beforePlay": {
-        "run": "{port}/bin/configure.ps1",
-        "args": [
-          "-GameDir",
-          "{game}",
-          "-NoStreamline",
-          "-NoNvidia"
-        ]
+        "text": "{port}/game-dir.txt",
+        "content": "{game}"
       },
       "play": [
         {
@@ -651,18 +644,30 @@
         },
         {
           "label": "PS5 Pro",
-          "run": "{port}/ps5-pro.cmd",
-          "console": true
+          "run": "{port}/larp-launcher.exe",
+          "args": [
+            "--play",
+            "--profile",
+            "ps5-pro"
+          ]
         },
         {
           "label": "Series X",
-          "run": "{port}/series-x.cmd",
-          "console": true
+          "run": "{port}/larp-launcher.exe",
+          "args": [
+            "--play",
+            "--profile",
+            "series-x"
+          ]
         },
         {
           "label": "Series S",
-          "run": "{port}/series-s.cmd",
-          "console": true
+          "run": "{port}/larp-launcher.exe",
+          "args": [
+            "--play",
+            "--profile",
+            "series-s"
+          ]
         }
       ]
     }

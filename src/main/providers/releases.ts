@@ -111,8 +111,11 @@ const OTHER_OS = /(^|[-_.\s])(linux|macos|mac|osx|darwin)([-_.\s]|$)/i
 /**
  * Arquivo da release que bate com o curinga. Pacotes de Linux/macOS ficam de fora, a menos que o
  * próprio curinga peça (ex.: Clancy-*.zip não pega Clancy-1.7.0-linux.zip).
+ * When several files match, the shortest name wins: the full package is the base name and the
+ * variants add to it (LarpMoreBetter-*.zip picks LarpMoreBetter-0.8.1.zip, not ...-0.8.1-dropin-from-0.8.0.zip).
  */
 export function pickAsset(release: ReleaseInfo, pattern: string): ReleaseAsset | null {
   const otherOsWanted = OTHER_OS.test(pattern)
-  return release.assets.find((a) => matchAsset(pattern, a.name) && (otherOsWanted || !OTHER_OS.test(a.name))) ?? null
+  const hits = release.assets.filter((a) => matchAsset(pattern, a.name) && (otherOsWanted || !OTHER_OS.test(a.name)))
+  return hits.reduce<ReleaseAsset | null>((best, a) => (!best || a.name.length < best.name.length ? a : best), null)
 }
