@@ -127,7 +127,9 @@ Tema: **só escuro, por decisão.** O céu é o palco; tema claro apagaria o wal
   gradiente embaixo. As duas ocupam o mesmo lugar (rolam por dentro); o rodapé com Jogar não muda. A aba
   escolhida vale para todos os ports (quem compara saves continua em Saves ao trocar de port).
 - **Saves (`.saves`):** a ficha lê os saves ao abrir o port (para a pergunta do save mais novo) e a aba usa a
-  mesma leitura (relê ao abrir a aba). Em cima, os saves de agora (arquivos · tamanho · alterados há X · caminho) com
+  mesma leitura (relê ao abrir a aba). A linha do save diz a missão e, como o jogo mostra, quanto do jogo foi
+  feito (2 casas, "48,51% do jogo", lido do cabeçalho do arquivo de dados do save), se foi automático e quando
+  foi salvo; vale para os saves de agora, os de outros ports, as cópias e a pergunta do save mais novo. Em cima, os saves de agora (arquivos · tamanho · alterados há X · caminho) com
   Abrir pasta / Guardar cópia. Embaixo, "Trazer saves para X": os atuais de outros ports (selo "atuais")
   e as cópias guardadas (port, versão em display, quando e por quê). Trazer e Apagar pedem segundo clique;
   os "Trazer" ficam numa coluna só (a linha sem lixeira guarda o lugar dela). Trazer sempre guarda os

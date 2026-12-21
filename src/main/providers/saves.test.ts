@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseProvidersConfig } from './config'
-import { KEEP_AUTO, parseSaveHeader, replaceDir, SaveStore, summarize } from './saves'
+import { KEEP_AUTO, parseSaveHeader, parseSaveProgress, replaceDir, SaveStore, summarize } from './saves'
 
 /** Header as the game writes it: Unix seconds at 0x10, UTF-16 name from 0x24, 296 bytes. */
 function saveHeader(title: string, secs: number): Buffer {
@@ -11,6 +11,14 @@ function saveHeader(title: string, secs: number): Buffer {
   b.writeUInt32LE(6, 0)
   b.writeUInt32LE(secs, 0x10)
   b.write(title, 0x24, 'utf16le')
+  return b
+}
+
+/** Head of the save data file ("0"): "ASAV", then the completion float32 at 0x158, then the compressed body. */
+function saveData(progress: number): Buffer {
+  const b = Buffer.alloc(0x400)
+  b.write('ASAV', 0, 'latin1')
+  b.writeFloatLE(progress, 0x158)
   return b
 }
 
@@ -35,13 +43,25 @@ describe('saves', () => {
     expect(parseSaveHeader(saveHeader('(Salvamento automático) Don sumiu', 1797024752))).toEqual({
       title: 'Don sumiu',
       auto: true,
-      savedAt: 1797024752000
+      savedAt: 1797024752000,
+      progress: null
     })
     expect(parseSaveHeader(saveHeader('Curtindo a liberdade', 1797024752))).toMatchObject({ title: 'Curtindo a liberdade', auto: false })
     // an implausible date becomes null; no name or a short file is not a header
     expect(parseSaveHeader(saveHeader('Feng Shui', 12345))).toMatchObject({ title: 'Feng Shui', savedAt: null })
     expect(parseSaveHeader(saveHeader('', 1797024752))).toBeNull()
     expect(parseSaveHeader(Buffer.from('ASAV'))).toBeNull()
+  })
+
+  it('reads the game completion from the head of the save data file', () => {
+    expect(parseSaveProgress(saveData(48.51))).toBe(48.51)
+    expect(parseSaveProgress(saveData(16.83))).toBe(16.83)
+    expect(parseSaveProgress(saveData(0))).toBe(0)
+    // not a percentage, another format, or too short
+    expect(parseSaveProgress(saveData(250))).toBeNull()
+    expect(parseSaveProgress(saveData(Number.NaN))).toBeNull()
+    expect(parseSaveProgress(Buffer.concat([Buffer.from('XSAV'), saveData(48.51).subarray(4)]))).toBeNull()
+    expect(parseSaveProgress(Buffer.from('ASAV'))).toBeNull()
   })
 
   it('summary point comes from the last saved slot, using each slot highest version', async () => {
@@ -51,11 +71,15 @@ describe('saves', () => {
       [`${base}/SARC0000~aa/v12/1`]: saveHeader('Curtindo a liberdade', 1797020000),
       [`${base}/SARC0015~bb/v9/1`]: saveHeader('(Salvamento automático) BuckMe', 1797090000),
       [`${base}/SARC0015~bb/v246/1`]: saveHeader('(Salvamento automático) Don sumiu', 1797024752),
-      [`${base}/SARC0015~bb/v246/0`]: 'dados',
+      [`${base}/SARC0015~bb/v246/0`]: saveData(19.8),
+      [`${base}/SARC0015~bb/v9/0`]: saveData(31.5),
       [`${base}/Player~cc/v35/1`]: saveHeader('Player', 1797099999)
     })
     // SARC0015 v9 has the newest date but is not the version the game loads; Player is not a save slot
-    expect((await summarize(d))?.point).toEqual({ title: 'Don sumiu', auto: true, savedAt: 1797024752000 })
+    expect((await summarize(d))?.point).toEqual({ title: 'Don sumiu', auto: true, savedAt: 1797024752000, progress: 19.8 })
+    // a data file in another format leaves the completion out
+    const other = pasta({ [`${base}/SARC0000~aa/v1/1`]: saveHeader('Feng Shui', 1797010000), [`${base}/SARC0000~aa/v1/0`]: 'dados' })
+    expect((await summarize(other))?.point).toMatchObject({ title: 'Feng Shui', progress: null })
     expect((await summarize(pasta({ 'slot1.sav': 'x' })))?.point).toBeNull()
   })
 

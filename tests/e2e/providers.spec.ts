@@ -325,16 +325,21 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   const headerFile = join(ports, 'p1', 'data', 'saves', '0009000000000001', 'SARC0015~f3ad', 'v246', '1')
   mkdirSync(join(headerFile, '..'), { recursive: true })
   writeFileSync(headerFile, headerBytes)
+  // next to it, the save data: "ASAV" and the game completion (float32 at 0x158)
+  const dataBytes = Buffer.alloc(0x400)
+  dataBytes.write('ASAV', 0, 'latin1')
+  dataBytes.writeFloatLE(19.8, 0x158)
+  writeFileSync(join(headerFile, '..', '0'), dataBytes)
 
   // aba Saves: cada troca de versão guardou uma cópia, com a versão de onde os saves vieram
   await page.getByRole('tab', { name: 'Saves' }).click()
   await expect(page.locator('.saves__titulo')).toHaveText('Saves de Port Um v1.0.0')
-  await expect(page.locator('.saves__point')).toContainText('Don sumiu · salvamento automático · salvo em ')
+  await expect(page.locator('.saves__point')).toContainText('Don sumiu · 19,80% do jogo · salvamento automático · salvo em ')
   // most recent save first; both backups are older than the current save
   await expect(page.locator('.origem').first()).toContainText('antes de voltar para v1.0.0')
   await expect(page.locator('.origem').nth(1)).toContainText('antes de atualizar para v1.1.0')
   await expect(page.locator('.origem[data-older] .selo', { hasText: 'mais antigo' })).toHaveCount(2)
-  await expect(page.locator('.saves__meta')).toContainText('2 arquivos')
+  await expect(page.locator('.saves__meta')).toContainText('3 arquivos')
   const antesDeVoltar = page.locator('.origem', { hasText: 'antes de voltar para v1.0.0' })
   await expect(antesDeVoltar.locator('.origem__tag')).toHaveText('v1.1.0')
   await expect(page.locator('.origem', { hasText: 'antes de atualizar para v1.1.0' }).locator('.origem__tag')).toHaveText('v1.0.0')

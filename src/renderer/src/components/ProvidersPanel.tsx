@@ -638,10 +638,14 @@ function resumo(s: { files: number; size: number }, t: T): string {
   return `${t.files(s.files)} · ${formatBytes(s.size)}`
 }
 
-/** Most recent save mission and when the game saved: "Don sumiu · salvamento automático · salvo em 11 dez 2026 às 18:32". */
+/** Most recent save mission, game completion and when the game saved: "Don sumiu · 19,80% do jogo · salvamento automático · salvo em 11 dez 2026 às 18:32". */
 function SavePointLine({ point, className, t }: { point: SavePoint | null; className: string; t: T }): React.JSX.Element | null {
   if (!point) return null
-  const extra = [point.auto ? t.autosave : null, point.savedAt ? t.savedOn(formatDateTime(point.savedAt)) : null].filter(Boolean)
+  const extra = [
+    point.progress !== null ? t.progressDone(formatNumber(point.progress, 2)) : null,
+    point.auto ? t.autosave : null,
+    point.savedAt ? t.savedOn(formatDateTime(point.savedAt)) : null
+  ].filter(Boolean)
   return (
     <span className={className} title={t.pointHint}>
       <span className="point__mission">{point.title}</span>

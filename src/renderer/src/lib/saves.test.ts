@@ -7,7 +7,7 @@ const summary = (savedAt: number | null, modifiedAt: number | null = savedAt): S
   files: 3,
   size: 1024,
   modifiedAt,
-  point: savedAt === null ? null : { title: 'Mission', auto: false, savedAt }
+  point: savedAt === null ? null : { title: 'Mission', auto: false, savedAt, progress: null }
 })
 const port = (portId: string, savedAt: number | null, modifiedAt: number | null = savedAt): SaveSource => ({
   portId,

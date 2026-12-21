@@ -224,6 +224,8 @@ export interface SavePoint {
   auto: boolean
   /** when the game made the save (ms); null = header without a valid date */
   savedAt: number | null
+  /** game completion (0–100) the game stores with the save; null = not found */
+  progress: number | null
 }
 
 export interface SaveSummary {

@@ -5,7 +5,7 @@
  * guarda antes uma cópia do que vai ser substituído. Sem Electron aqui (testável no Vitest).
  */
 import { existsSync } from 'node:fs'
-import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { SaveCopy, SavePoint, SaveReason, SaveSummary } from '../../shared/ipc'
 import { t } from '../../shared/i18n'
@@ -43,7 +43,36 @@ export function parseSaveHeader(buf: Buffer, now = Date.now()): SavePoint | null
   const secs = buf.readUInt32LE(0x10) + buf.readUInt32LE(0x14) * 2 ** 32
   // from 2000 to tomorrow: anything else is not a date (header of another format)
   const savedAt = secs >= 946_684_800 && secs * 1000 <= now + 86_400_000 ? secs * 1000 : null
-  return { title: m ? m[2].trim() : text, auto: Boolean(m), savedAt }
+  return { title: m ? m[2].trim() : text, auto: Boolean(m), savedAt, progress: null }
+}
+
+/** Bytes of the save data file ("0") that hold its own header, up to the completion figure. */
+export const SAVE_DATA_HEAD = 0x15c
+
+/**
+ * Game completion in the save data file ("0" next to the header "1"): it starts with "ASAV" and keeps, at
+ * 0x158, a float32 with the completion percentage (16.83 → 17.82 → 19.80 → 48.51 along the story; the same
+ * mission always gives the same figure). null = another format or a value that is not a percentage.
+ */
+export function parseSaveProgress(buf: Buffer): number | null {
+  if (buf.length < SAVE_DATA_HEAD || buf.toString('latin1', 0, 4) !== 'ASAV') return null
+  const v = buf.readFloatLE(0x158)
+  return Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 100) / 100 : null
+}
+
+/** Only the head of the data file: it is hundreds of KB and the figure sits near the start. */
+async function readSaveProgress(file: string): Promise<number | null> {
+  const fh = await open(file, 'r').catch(() => null)
+  if (!fh) return null
+  try {
+    const buf = Buffer.alloc(SAVE_DATA_HEAD)
+    const { bytesRead } = await fh.read(buf, 0, SAVE_DATA_HEAD, 0)
+    return parseSaveProgress(buf.subarray(0, bytesRead))
+  } catch {
+    return null
+  } finally {
+    await fh.close()
+  }
 }
 
 /** Save slot: a SARC… folder (the name may have "~hash" after it) with versions v1, v2…; "1" is the header. */
@@ -92,7 +121,7 @@ export async function summarize(dir: string): Promise<SaveSummary | null> {
     const p = buf ? parseSaveHeader(buf) : null
     const at = p?.savedAt ?? s.mtime
     if (p && at > pointAt) {
-      point = p
+      point = { ...p, progress: await readSaveProgress(join(dirname(s.header), '0')) }
       pointAt = at
     }
   }
