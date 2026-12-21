@@ -40,7 +40,8 @@ import {
   removeOpti,
   writeOptiManifest
 } from './optiscaler'
-import { downloadAsset, fetchPortIcon, fetchReleases, fetchSmallText, RateLimitError } from './github'
+import { identifyRelease, LocalFiles } from './identify'
+import { downloadAsset, fetchPortIcon, fetchRange, fetchReleases, fetchSmallText, RateLimitError } from './github'
 import { sha256File } from './checksum'
 import type { GpuVendor } from './gpu'
 import { checksumAssets, checksumFor, hasUpdate, latestRelease, pickAsset, type ReleaseInfo } from './releases'
@@ -612,6 +613,45 @@ export class ProviderManager {
     this.checking = false
     this.lastCheckAt = Date.now()
     this.emit(true)
+    void this.identifyUnknown()
+  }
+
+  /** port → the release list it was already compared with, without a match */
+  private readonly unidentified = new Map<string, string>()
+  private identifying = false
+
+  /** Ports taken in from disk without a version: finds it by comparing their files with the releases. */
+  private async identifyUnknown(): Promise<void> {
+    if (this.identifying) return
+    this.identifying = true
+    try {
+      for (const c of this.configs) {
+        const isUnknown = (): boolean => this.installedOf(c.id)?.publishedAt === '' && !this.tasks.has(c.id)
+        if (!isUnknown()) continue
+        const dir = this.portDir(c.id)
+        const { source } = this.active(c)
+        const releases = this.usableReleases(c)
+        const compared = `${dir}|${releases.map((r) => r.tag).join('|')}`
+        if (releases.length === 0 || this.unidentified.get(c.id) === compared) continue
+        try {
+          const r = await identifyRelease(releases, c.asset, c.preserve, new LocalFiles(dir), (a, start, end) => fetchRange(a.url, source, start, end))
+          // installed, removed or moved meanwhile
+          if (!isUnknown() || this.portDir(c.id) !== dir) continue
+          if (!r) {
+            this.unidentified.set(c.id, compared)
+            continue
+          }
+          this.save({
+            installed: { ...this.persisted.installed, [c.id]: { ...this.persisted.installed[c.id], tag: r.tag, name: r.name, publishedAt: r.publishedAt, prerelease: r.prerelease } }
+          })
+          this.emit(true)
+        } catch {
+          // no connection: the next check tries again
+        }
+      }
+    } finally {
+      this.identifying = false
+    }
   }
 
   /**

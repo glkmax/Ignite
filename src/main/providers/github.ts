@@ -134,6 +134,25 @@ export async function fetchSmallText(url: string, source: RepoSource): Promise<s
   return text
 }
 
+/** Bytes [start, end) of a release file; null if the server ignores the range (would send the whole file). */
+export async function fetchRange(url: string, source: RepoSource, start: number, end: number): Promise<Buffer | null> {
+  assertDownloadUrl(url, source)
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 20000)
+  try {
+    const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher', Range: `bytes=${start}-${end - 1}` }, signal: abort.signal, cache: 'no-store' })
+    if (res.status === 200) {
+      abort.abort()
+      return null
+    }
+    if (res.status !== 206) throw new Error(t().portsConfig.net.downloadFailed(res.status))
+    const bytes = Buffer.from(await res.arrayBuffer())
+    return bytes.length === end - start ? bytes : null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export interface DownloadProgress {
   done: number
   total: number

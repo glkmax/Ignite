@@ -127,3 +127,24 @@ describe('a port found under another folder name', () => {
     expect(again.folderOf('clancy')).toBe(join(ports, 'clancy'))
   })
 })
+
+describe('version of a port taken in without one', () => {
+  it('is found by its files, saved, and replaces the unknown version left by 1.0.16', async () => {
+    mkdirSync(join(ports, 'victory-bogdy'), { recursive: true })
+    writeFileSync(join(ports, 'victory-bogdy', 'VIctory-Bogdy-Launcher.exe'), 'x'.repeat(18))
+    const release = (tag: string, size: number, publishedAt: string) => ({
+      tag, name: tag, publishedAt, prerelease: false, notes: '', url: null,
+      assets: [{ name: 'VIctory-Bogdy-Launcher.exe', url: 'https://example.invalid/' + tag, size }]
+    })
+    const releases = [release('launcher-v2.0.0', 20, '2026-12-17T00:00:00Z'), release('launcher-v1.8.0', 18, '2026-12-16T00:00:00Z')]
+    writeFileSync(join(paths.userData, 'providers-releases.json'), JSON.stringify({ 'git.gtahub.st/ByBogdy/victory-bogdy': { etag: null, releases } }))
+    const unknown = { tag: 'unknown version', name: 'unknown version', publishedAt: '', prerelease: false }
+    const pm = await makeManager({ portsDir: ports, installed: { vodka: record, 'victory-bogdy': unknown } })
+    await pm.checkUpdates()
+    const bogdy = () => pm.getState().list.find((p) => p.id === 'victory-bogdy')!
+    await vi.waitFor(() => expect(bogdy().installed!.tag).toBe('launcher-v1.8.0'))
+    expect(bogdy()).toMatchObject({ updateAvailable: true, latestTag: 'launcher-v2.0.0' })
+    expect(vodka(pm)).toEqual(record)
+    expect(JSON.parse(readFileSync(join(ports, '.ignite-ports.json'), 'utf8'))['victory-bogdy'].tag).toBe('launcher-v1.8.0')
+  })
+})
