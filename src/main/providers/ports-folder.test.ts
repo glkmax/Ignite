@@ -1,0 +1,81 @@
+/** Choosing a ports folder that already holds ports (launcher moved or reinstalled) must recognize them. */
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const paths = { root: '', userData: '' }
+vi.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getPath: (name: string) => (name === 'home' ? paths.root : paths.userData),
+    getAppPath: () => process.cwd()
+  },
+  net: { fetch: () => Promise.reject(new Error('offline in tests')) },
+  screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ size: { width: 1920, height: 1080 }, scaleFactor: 1 }) }
+}))
+
+const { ProviderManager } = await import('./provider-manager')
+
+const record = { tag: 'v1.0.0', name: 'VODKA 1.0.0', publishedAt: '2026-01-01T00:00:00Z', prerelease: false }
+const savedPreset = process.env.LAUNCHER_PORTS_DIR
+let ports: string
+
+async function makeManager(state: { portsDir: string | null; installed: Record<string, unknown> }) {
+  writeFileSync(join(paths.userData, 'providers-state.json'), JSON.stringify(state))
+  const pm = new ProviderManager({ gameDir: () => '', gameExe: () => '', gameReady: () => true, onChange: () => undefined })
+  await pm.reloadConfig()
+  vi.spyOn(pm, 'checkUpdates').mockResolvedValue()
+  return pm
+}
+
+const vodka = (pm: InstanceType<typeof ProviderManager>) => pm.getState().list.find((p) => p.id === 'vodka')!.installed
+
+beforeEach(() => {
+  delete process.env.LAUNCHER_PORTS_DIR
+  paths.root = mkdtempSync(join(tmpdir(), 'ports-folder-'))
+  paths.userData = join(paths.root, 'userData')
+  ports = join(paths.root, 'moved', 'ports')
+  mkdirSync(paths.userData, { recursive: true })
+  mkdirSync(join(ports, 'vodka'), { recursive: true })
+  writeFileSync(join(ports, 'vodka', 'vodka-launcher.exe'), 'MZ')
+})
+
+afterEach(() => {
+  if (savedPreset !== undefined) process.env.LAUNCHER_PORTS_DIR = savedPreset
+  rmSync(paths.root, { recursive: true, force: true })
+})
+
+describe('setPortsDir', () => {
+  it('keeps the known version when the ports moved along with the launcher', async () => {
+    const pm = await makeManager({ portsDir: join(paths.root, 'old', 'ports'), installed: { vodka: record } })
+    expect(vodka(pm)).toBeNull()
+    pm.setPortsDir(ports)
+    expect(vodka(pm)).toEqual(record)
+    expect(JSON.parse(readFileSync(join(ports, '.ignite-ports.json'), 'utf8'))).toEqual({ vodka: record })
+  })
+
+  it('reads the version from the folder index when the launcher has no record', async () => {
+    writeFileSync(join(ports, '.ignite-ports.json'), JSON.stringify({ vodka: record, clancy: record }))
+    const pm = await makeManager({ portsDir: null, installed: {} })
+    pm.setPortsDir(ports)
+    expect(vodka(pm)).toEqual(record)
+    // listed in the index, but its folder is gone
+    expect(pm.getState().list.find((p) => p.id === 'clancy')!.installed).toBeNull()
+  })
+
+  it('recognizes a port by its executable, with an unknown version', async () => {
+    const pm = await makeManager({ portsDir: null, installed: {} })
+    pm.setPortsDir(ports)
+    expect(vodka(pm)).toMatchObject({ publishedAt: '' })
+    expect(vodka(pm)!.tag).not.toBe('')
+  })
+
+  it('does not count an empty port folder, nor writes an index for it', async () => {
+    rmSync(join(ports, 'vodka', 'vodka-launcher.exe'))
+    const pm = await makeManager({ portsDir: null, installed: { vodka: record } })
+    pm.setPortsDir(ports)
+    expect(vodka(pm)).toBeNull()
+    expect(existsSync(join(ports, '.ignite-ports.json'))).toBe(false)
+  })
+})

@@ -102,6 +102,9 @@ interface ReleaseCache {
   fetchedAt?: number
 }
 
+/** Record of the installed ports, kept inside the ports folder so it survives moving or replacing the launcher. */
+const PORTS_INDEX = '.ignite-ports.json'
+
 /** Consultas ao GitHub em paralelo, no máximo. */
 const FETCH_PARALLEL = 4
 /** Escolher um provider só reconsulta o repositório se a última consulta tem mais que isso. */
@@ -136,6 +139,17 @@ function readJson<T>(file: string, fallback: T): T {
   } catch {
     return fallback
   }
+}
+
+/** Entries of a ports index file that are well formed; {} when the file is missing or broken. */
+function readPortsIndex(dir: string): Record<string, InstalledInfo> {
+  const raw = readJson<Record<string, Partial<InstalledInfo> | null>>(join(dir, PORTS_INDEX), {})
+  const out: Record<string, InstalledInfo> = {}
+  for (const [id, v] of Object.entries(raw)) {
+    if (!v || typeof v.tag !== 'string' || !v.tag || typeof v.publishedAt !== 'string') continue
+    out[id] = { tag: v.tag, name: typeof v.name === 'string' ? v.name : v.tag, publishedAt: v.publishedAt, prerelease: v.prerelease === true }
+  }
+  return out
 }
 
 function writeJson(file: string, data: unknown): void {
@@ -247,6 +261,8 @@ export class ProviderManager {
 
   async init(): Promise<void> {
     await this.loadConfig()
+    // installs made before the index existed get one now
+    this.writePortsIndex()
     try {
       // editar o providers.json com o launcher aberto já vale
       this.watcher = watch(dirname(this.configFile), (_e, name) => {
@@ -459,6 +475,37 @@ export class ProviderManager {
   private save(patch: Partial<Persisted>): void {
     this.persisted = { ...this.persisted, ...patch }
     writeJson(this.stateFile, this.persisted)
+    if (patch.installed) this.writePortsIndex()
+  }
+
+  /** Mirrors the installed ports into the ports folder. Never creates the folder. */
+  private writePortsIndex(): void {
+    const dir = this.portsDir
+    const installed = Object.fromEntries(Object.entries(this.persisted.installed).filter(([id]) => this.installedOf(id)))
+    const file = join(dir, PORTS_INDEX)
+    if (!existsSync(dir) || (Object.keys(installed).length === 0 && !existsSync(file))) return
+    try {
+      writeJson(file, installed)
+    } catch {
+      // read-only folder: the launcher's own state still has the record
+    }
+  }
+
+  /**
+   * Ports already present in a folder. The version comes from the folder's index, then from the launcher's
+   * own record; a port recognized only by its executable gets an unknown version (any release is an update).
+   */
+  private findPorts(dir: string): Record<string, InstalledInfo> {
+    const index = readPortsIndex(dir)
+    const found: Record<string, InstalledInfo> = {}
+    for (const c of this.configs) {
+      const port = join(dir, c.id)
+      const present = c.play.some((a) => a.run.startsWith('{port}') && existsSync(join(port, a.run.slice('{port}'.length))))
+      if (!present) continue
+      const unknown = t().portsMain.unknownVersion
+      found[c.id] = index[c.id] ?? this.persisted.installed[c.id] ?? { tag: unknown, name: unknown, publishedAt: '', prerelease: false }
+    }
+    return found
   }
 
   private config(id: string): ProviderConfig {
@@ -524,8 +571,11 @@ export class ProviderManager {
       const low = target.toLowerCase()
       if (low === g || low.startsWith(g + sep)) throw new Error(t().portsMain.pickOutsideGame)
     }
-    this.save({ portsDir: target, installed: {} })
+    // the folder may already hold ports (launcher moved or reinstalled): take them in instead of starting empty
+    const installed = this.findPorts(target)
+    this.save({ portsDir: target, installed })
     this.emit(true)
+    if (Object.keys(installed).length > 0) void this.checkUpdates()
     return target
   }
 
@@ -631,7 +681,8 @@ export class ProviderManager {
    * Voltar versão ou reinstalar usa sempre o completo: o de atualização só traz o que mudou desde a anterior.
    */
   private assetFor(c: ProviderConfig, r: ReleaseInfo, installed: InstalledInfo | null): ReturnType<typeof pickAsset> {
-    if (installed && c.updateAsset && r.publishedAt > installed.publishedAt) return pickAsset(r, c.updateAsset) ?? pickAsset(r, c.asset)
+    // unknown installed version (no date): only the full package is safe
+    if (installed?.publishedAt && c.updateAsset && r.publishedAt > installed.publishedAt) return pickAsset(r, c.updateAsset) ?? pickAsset(r, c.asset)
     return pickAsset(r, c.asset)
   }
 

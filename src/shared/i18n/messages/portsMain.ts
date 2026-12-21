@@ -7,6 +7,7 @@ export const en = {
   // providers e pasta dos ports
   unknownProvider: 'Unknown provider.',
   removeInstalledFirst: 'Remove the installed providers before changing the ports folder.',
+  unknownVersion: 'unknown version',
   pickNotRoot: 'Pick a folder, not the root of a drive.',
   pickOutsideGame: 'Pick a folder outside the game folder.',
   providerDirOutside: 'Provider folder is outside the ports folder.',
@@ -91,6 +92,7 @@ export const ptBR: typeof en = {
 
   unknownProvider: 'Provider desconhecido.',
   removeInstalledFirst: 'Remova os providers instalados antes de trocar a pasta dos ports.',
+  unknownVersion: 'versão desconhecida',
   pickNotRoot: 'Escolha uma pasta, não a raiz do disco.',
   pickOutsideGame: 'Escolha uma pasta fora da pasta do jogo.',
   providerDirOutside: 'Pasta do provider fora da pasta dos ports.',
