@@ -58,6 +58,8 @@ export const en = {
     checksumDownloadFailed: (status: number) => `Couldn't download the SHA-256 checksum (${status}).`,
     checksumTooLarge: 'SHA-256 checksum file is too large.',
     downloadFailed: (status: number) => `Download failed (${status}).`,
+    serverTrouble: (site: string | null, status: number | null) =>
+      `${site ?? 'GitHub'} is having trouble sending this version${status ? ` (error ${status})` : ''}. Ignite tried several times: try again later or pick another version.`,
     downloadCanceled: 'Download canceled.',
     downloadIncomplete: 'Download incomplete; try again.'
   },
@@ -156,6 +158,8 @@ export const ptBR: typeof en = {
     checksumDownloadFailed: (status: number) => `Não consegui baixar a soma SHA-256 (${status}).`,
     checksumTooLarge: 'Arquivo de soma SHA-256 grande demais.',
     downloadFailed: (status: number) => `Download falhou (${status}).`,
+    serverTrouble: (site: string | null, status: number | null) =>
+      `${site ?? 'O GitHub'} está com problema para enviar esta versão${status ? ` (erro ${status})` : ''}. O Ignite tentou várias vezes: tente mais tarde ou escolha outra versão.`,
     downloadCanceled: 'Download cancelado.',
     downloadIncomplete: 'Download incompleto; tente de novo.'
   },

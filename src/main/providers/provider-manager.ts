@@ -113,6 +113,8 @@ const PORTS_INDEX = '.ignite-ports.json'
 const FETCH_PARALLEL = 4
 /** Escolher um provider só reconsulta o repositório se a última consulta tem mais que isso. */
 const STALE_ON_SELECT_MS = 30 * 60 * 1000
+/** Installing asks again for a release list older than this. */
+const STALE_ON_INSTALL_MS = 60 * 1000
 
 export interface ProviderHooks {
   gameDir(): string
@@ -1150,7 +1152,12 @@ export class ProviderManager {
     if (releases.length === 0) {
       await this.refresh([c])
       releases = this.usableReleases(c)
+    } else if (Date.now() - (this.cache[this.active(c).key]?.fetchedAt ?? 0) > STALE_ON_INSTALL_MS) {
+      // files of a release get removed or sent again after it goes out; a slow server doesn't hold the install
+      await Promise.race([this.refresh([c]), new Promise((r) => setTimeout(r, 10_000))])
+      releases = this.usableReleases(c)
     }
+    if (this.tasks.has(id)) return
     const release = tag ? releases.find((r) => r.tag === tag) : latestRelease(releases, this.persisted.showPrerelease)
     if (!release) {
       const err = c.sources.map((s) => this.releaseErrors.get(s.key)).find(Boolean)

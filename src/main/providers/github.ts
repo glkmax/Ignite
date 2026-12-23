@@ -3,7 +3,7 @@
  * sem login) e download do arquivo da release com progresso.
  * Usa net.fetch do Electron (pilha de rede do Chromium: respeita o proxy do sistema).
  */
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, type WriteStream } from 'node:fs'
 import { app, net } from 'electron'
 import type { RepoSource } from './config'
 import { mapGithubReleases, type ReleaseInfo } from './releases'
@@ -127,9 +127,16 @@ export function latestReleasePage(repo: string): Promise<string> {
 /** Texto pequeno de uma release (o arquivo de somas SHA-256). */
 export async function fetchSmallText(url: string, source: RepoSource): Promise<string> {
   assertDownloadUrl(url, source)
-  const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher' } })
-  if (!res.ok) throw new Error(t().portsConfig.net.checksumDownloadFailed(res.status))
-  const text = await res.text()
+  const text = await withRetry(async () => {
+    try {
+      const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher' }, cache: 'no-store', signal: AbortSignal.timeout(RETRY.stallMs) })
+      if (!res.ok) throw httpFailure(res.status, source, t().portsConfig.net.checksumDownloadFailed(res.status))
+      return await res.text()
+    } catch (err) {
+      if (err instanceof TransientError || !(isNetworkError(err) || (err as Error).name === 'TimeoutError')) throw err
+      throw new TransientError(t().portsConfig.net.serverTrouble(siteName(source), null))
+    }
+  })
   if (text.length > 64 * 1024) throw new Error(t().portsConfig.net.checksumTooLarge)
   return text
 }
@@ -158,7 +165,50 @@ export interface DownloadProgress {
   total: number
 }
 
-/** Baixa para `dest`, avisando o progresso; aborta pelo signal. */
+/** A struggling server is tried again: waits between attempts in a row without progress, and how long silence is tolerated. */
+export const RETRY = { delaysMs: [2000, 4000, 8000, 15000], stallMs: 30000 }
+
+/** Worth trying again: the server failed (5xx, 408, 429), cut the transfer or went silent. */
+class TransientError extends Error {}
+
+function httpFailure(status: number, source: RepoSource, message: string): Error {
+  return status >= 500 || status === 408 || status === 429 ? new TransientError(t().portsConfig.net.serverTrouble(siteName(source), status)) : new Error(message)
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((done) => {
+    const finish = (): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', finish)
+      done()
+    }
+    const timer = setTimeout(finish, ms)
+    signal?.addEventListener('abort', finish)
+    if (signal?.aborted) finish()
+  })
+}
+
+/** Runs `attempt` until it works, fails for good, or fails too many times in a row with no progress. */
+async function withRetry<T>(attempt: () => Promise<T>, progress: () => number = () => 0, signal?: AbortSignal): Promise<T> {
+  let failures = 0
+  for (;;) {
+    const before = progress()
+    try {
+      return await attempt()
+    } catch (err) {
+      if (signal?.aborted || !(err instanceof TransientError)) throw err
+      failures = progress() > before ? 1 : failures + 1
+      if (failures > RETRY.delaysMs.length) throw err
+      await wait(RETRY.delaysMs[failures - 1], signal)
+      if (signal?.aborted) throw new Error(t().portsConfig.net.downloadCanceled)
+    }
+  }
+}
+
+/**
+ * Baixa para `dest`, avisando o progresso; aborta pelo signal. A server that fails midway is tried again,
+ * continuing from the bytes already on disk when it can.
+ */
 export async function downloadAsset(
   url: string,
   source: RepoSource,
@@ -168,29 +218,75 @@ export async function downloadAsset(
   signal: AbortSignal
 ): Promise<void> {
   assertDownloadUrl(url, source)
-  const res = await net.fetch(url, { headers: { 'User-Agent': 'game-launcher', Accept: 'application/octet-stream' }, signal })
-  if (!res.ok || !res.body) throw new Error(t().portsConfig.net.downloadFailed(res.status))
-  const total = Number(res.headers.get('content-length')) || expectedSize || 0
-  const out = createWriteStream(dest)
-  const closed = new Promise<void>((resolve, reject) => {
-    out.on('finish', resolve)
-    out.on('error', reject)
-  })
   let done = 0
-  try {
-    const reader = res.body.getReader()
-    for (;;) {
-      const { done: end, value } = await reader.read()
-      if (end) break
-      done += value.byteLength
-      if (!out.write(value)) await new Promise((r) => out.once('drain', r))
-      onProgress({ done, total })
+  let etag: string | null = null
+
+  const attempt = async (): Promise<void> => {
+    const abort = new AbortController()
+    const cancel = (): void => abort.abort()
+    signal.addEventListener('abort', cancel)
+    if (signal.aborted) cancel()
+    let stall = setTimeout(cancel, RETRY.stallMs)
+    const alive = (): void => {
+      clearTimeout(stall)
+      stall = setTimeout(cancel, RETRY.stallMs)
     }
-  } catch (err) {
-    out.destroy()
-    throw signal.aborted ? new Error(t().portsConfig.net.downloadCanceled) : err
+    let out: WriteStream | null = null
+    let diskError: Error | null = null
+    try {
+      const headers: Record<string, string> = { 'User-Agent': 'game-launcher', Accept: 'application/octet-stream' }
+      // If-Range: a file replaced meanwhile comes whole (200) instead of being glued to the old part
+      if (done > 0 && etag) Object.assign(headers, { Range: `bytes=${done}-`, 'If-Range': etag })
+      const res = await net.fetch(url, { headers, signal: abort.signal, cache: 'no-store' })
+      if (!res.ok || !res.body) throw httpFailure(res.status, source, t().portsConfig.net.downloadFailed(res.status))
+      const resumed = res.status === 206 && res.headers.get('content-range')?.startsWith(`bytes ${done}-`) === true
+      if (res.status === 206 && !resumed) {
+        etag = null
+        throw new TransientError(t().portsConfig.net.downloadIncomplete)
+      }
+      if (!resumed) done = 0
+      const tag = res.headers.get('etag')
+      etag = tag && !tag.startsWith('W/') ? tag : null
+      const length = Number(res.headers.get('content-length'))
+      const total = (length ? done + length : 0) || expectedSize || 0
+
+      const file = createWriteStream(dest, { flags: resumed ? 'a' : 'w' })
+      out = file
+      const closed = new Promise<void>((resolve) => file.on('close', resolve))
+      file.on('error', (err) => {
+        diskError = err
+        cancel()
+      })
+      const reader = res.body.getReader()
+      try {
+        for (;;) {
+          const { done: end, value } = await reader.read()
+          if (end) break
+          alive()
+          await new Promise<void>((resolve, reject) => file.write(value, (err) => (err ? reject(err) : resolve())))
+          done += value.byteLength
+          onProgress({ done, total })
+        }
+      } finally {
+        file.end()
+        await closed
+      }
+      if (total && done < total) throw new TransientError(t().portsConfig.net.downloadIncomplete)
+    } catch (err) {
+      if (signal.aborted) throw new Error(t().portsConfig.net.downloadCanceled)
+      if (diskError) throw diskError
+      if (err instanceof TransientError || (err as NodeJS.ErrnoException).syscall || (out === null && !isNetworkError(err))) throw err
+      throw new TransientError(t().portsConfig.net.serverTrouble(siteName(source), null))
+    } finally {
+      clearTimeout(stall)
+      signal.removeEventListener('abort', cancel)
+    }
   }
-  out.end()
-  await closed
-  if (total && done < total) throw new Error(t().portsConfig.net.downloadIncomplete)
+  await withRetry(attempt, () => done, signal)
+}
+
+/** What net.fetch rejects with: "net::ERR_...", or the abort of a silent connection. */
+function isNetworkError(err: unknown): boolean {
+  const e = err as Error
+  return e.name === 'AbortError' || e.name === 'TypeError' || /net::ERR_/.test(e.message)
 }
