@@ -50,6 +50,7 @@ import { byRanking } from '../portwatch/order'
 import { bestBy, fpsPageUrl, gpuLabel, recommend, recommendByFps, statsFor, type PcSpecs, type PortwatchData } from '../portwatch/portwatch'
 import { runAndWait, runDetached } from './runner'
 import { setIniKeys, setTextFile } from './ini'
+import { addonEnv, forceAddonsInPort, keepAddonsOn } from './addons'
 import {
   CLANCY_FOLDED_KEYS,
   ClancyChoiceError,
@@ -122,6 +123,8 @@ export interface ProviderHooks {
   gameDir(): string
   gameExe(): string
   gameReady(): boolean
+  /** Play forces the Ultimate Edition and the Vice City Pack on (Settings) */
+  forceAddons?(): boolean
   onChange(): void
 }
 
@@ -132,6 +135,8 @@ const FRAME_GEN_KEYS = ['frame_generation', 'frame_generator'] as const
 const OPTI: RepoRef = { key: OPTISCALER_REPO, source: parseRepo(OPTISCALER_REPO)!.source }
 
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+/** How long after Play the add-ons are put back into a port's settings that its launcher saved without them. */
+const ADDON_GUARD_MS = 10 * 60 * 1000
 /**
  * Com a tela de ports à vista, verifica a cada 5 min. Barato: só os instalados e o escolhido, e com ETag
  * a resposta "nada mudou" (304) não gasta o limite do GitHub. Em dev, os testes encurtam o intervalo.
@@ -179,6 +184,8 @@ export class ProviderManager {
   private configs: ProviderConfig[] = []
   /** marca da placa de vídeo; null = não sei (mostra todos) */
   private gpu: GpuVendor | null = null
+  /** stops putting the add-ons back into the port's settings after the last Play */
+  private stopAddonGuard: (() => void) | null = null
   /** dados do PortWatch (null = ainda não chegaram) e as peças deste PC */
   private portwatch: PortwatchData | null = null
   private activity: ActivityData | null = null
@@ -976,6 +983,28 @@ export class ProviderManager {
     await appendFile(this.logFile(c.id), `[${new Date().toISOString()}] ${what}: ${line}\n`).catch(() => undefined)
   }
 
+  /** Ultimate Edition and Vice City Pack: the port's own switches on, and the owned-IDs variables for the runtime. */
+  private async addonsBeforePlay(c: ProviderConfig, env: Record<string, string>): Promise<void> {
+    const clancy = c.play.some((a) => a.clancy !== null)
+    const r = await forceAddonsInPort(this.portDir(c.id), clancy)
+    Object.assign(env, addonEnv({ ...process.env, ...env }))
+    const line = [`LARP_OWNED = ${env.LARP_OWNED}`, ...r.files, ...r.errors.map((e) => `failed: ${e}`)].join(', ')
+    await appendFile(this.logFile(c.id), `[${new Date().toISOString()}] add-ons: ${line}\n`).catch(() => undefined)
+  }
+
+  /**
+   * For a few minutes after Play, puts the add-ons back whenever the port's launcher saves its settings without
+   * them (Larp More Better's window does as it opens, before its own Play starts the game and reads lmb.toml).
+   */
+  private guardAddons(c: ProviderConfig): void {
+    this.stopAddonGuard?.()
+    const clancy = c.play.some((a) => a.clancy !== null)
+    this.stopAddonGuard = keepAddonsOn(this.portDir(c.id), clancy, ADDON_GUARD_MS, (files, errors) => {
+      const line = [...files, ...errors.map((e) => `failed: ${e}`)].join(', ')
+      void appendFile(this.logFile(c.id), `[${new Date().toISOString()}] add-ons put back: ${line}\n`).catch(() => undefined)
+    })
+  }
+
   // ---------- saves ----------
 
   /** Pasta de saves do port; null se o providers.json não declara. Dentro da pasta do port ou do AppData. */
@@ -1524,7 +1553,10 @@ export class ProviderManager {
       // perfil de gráficos antes de abrir: no Clancy, as opções do Clancy Launcher vão ao launcher.ini, que
       // o Jogar lê em seguida para gravar o settings.ini
       await this.graphicsBeforePlay(c)
+      const addons = this.hooks.forceAddons?.() === true
+      if (addons) await this.addonsBeforePlay(c, env)
       await runDetached(action, env, t().portsMain.playWith(c.name), this.portDir(id))
+      if (addons) this.guardAddons(c)
     } catch (err) {
       this.errors.set(id, (err as Error).message)
       this.emit(true)

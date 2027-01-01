@@ -6,18 +6,23 @@ import { app } from 'electron'
 export interface Prefs {
   /** Jogar fecha o Ignite em vez de minimizar (o port segue rodando: é aberto destacado) */
   closeOnPlay: boolean
+  /** Play gives every port the Ultimate Edition and the Vice City Pack (see providers/addons.ts) */
+  forceAddons: boolean
   /** Ignite version in which the player asked not to see the support popup again; another version shows it again */
   supportHiddenIn?: string
 }
 
-export const DEFAULT_PREFS: Prefs = { closeOnPlay: false }
+export const DEFAULT_PREFS: Prefs = { closeOnPlay: false, forceAddons: false }
 
 /** Lê o JSON gravado; o que faltar ou vier com tipo errado fica no padrão. */
 export function parsePrefs(text: string): Prefs {
   try {
     const raw = JSON.parse(text) as Partial<Record<keyof Prefs, unknown>> | null
     const hidden = raw?.supportHiddenIn
-    return { closeOnPlay: raw?.closeOnPlay === true, ...(typeof hidden === 'string' && hidden ? { supportHiddenIn: hidden } : {}) }
+    return {
+      closeOnPlay: raw?.closeOnPlay === true,
+      forceAddons: raw?.forceAddons === true,
+      ...(typeof hidden === 'string' && hidden ? { supportHiddenIn: hidden } : {}) }
   } catch {
     return { ...DEFAULT_PREFS }
   }

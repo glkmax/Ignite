@@ -92,7 +92,8 @@ async function boot(): Promise<void> {
     ...localeState(),
     appUpdate: updater.getState(),
     supportPopup,
-    closeOnPlay: getPrefs().closeOnPlay
+    closeOnPlay: getPrefs().closeOnPlay,
+    forceAddons: getPrefs().forceAddons
   })
   // o próprio launcher: confere as releases do GitHub e troca os arquivos ao reiniciar
   const updater: SelfUpdater = new SelfUpdater(
@@ -129,6 +130,7 @@ async function boot(): Promise<void> {
     gameDir: () => manager.gameDir,
     gameExe: () => join(manager.gameDir, gameConfig.executable),
     gameReady: () => manager.phaseNow === 'ready',
+    forceAddons: () => getPrefs().forceAddons,
     onChange: () => send('state:changed', fullState())
   })
   // estatísticas do PortWatch (FPS com a placa deste PC, % na corrida, port recomendado)
@@ -344,6 +346,11 @@ async function boot(): Promise<void> {
   handle('settings:setCloseOnPlay', (on) => {
     if (typeof on !== 'boolean') throw new Error('invalid option')
     setPrefs({ closeOnPlay: on })
+    send('state:changed', fullState())
+  })
+  handle('settings:setForceAddons', (on) => {
+    if (typeof on !== 'boolean') throw new Error('invalid option')
+    setPrefs({ forceAddons: on })
     send('state:changed', fullState())
   })
   handle('settings:setLocale', async (pref) => {

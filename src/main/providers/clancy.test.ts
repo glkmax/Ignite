@@ -93,6 +93,13 @@ describe('PLAY do Clancy (porte do play.rs)', () => {
     expect(get(e, 'CLANCY_XESS_FG')).toBe('3')
     expect(get(e, 'CLANCY_XESS_PATH')).toBe(join(l.bin, 'xess'))
   })
+  it('asks for the Store add-ons the launcher.ini turns on, plus its extra IDs', () => {
+    const l = layerAt(port())
+    expect(get(environment(new ClancySettings(), l, true, 's'), 'CLANCY_OWNED')).toBeUndefined()
+    const s = ClancySettings.parse('store_ultimate = on\nstore_vice_city = on\nstore_owned = 9P1234567890, 9pn4llbr8rch')
+    expect(get(environment(s, l, true, 's'), 'CLANCY_OWNED')).toBe('9PN4LLBR8RCH,9PLVSSH8849X,9P1234567890')
+    expect(get(environment(ClancySettings.parse('store_vice_city = on'), l, true, 's'), 'CLANCY_OWNED')).toBe('9PLVSSH8849X')
+  })
   it('weather fix só quando ligado; extra vem por último e substitui', () => {
     const l = layerAt(port())
     expect(get(environment(new ClancySettings(), l, true, 's'), 'CLANCY_WEATHER_FIX')).toBeUndefined()

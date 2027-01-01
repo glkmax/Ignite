@@ -14,6 +14,7 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { mergeOwned, ULTIMATE_EDITION_ID, VICE_CITY_PACK_ID } from './addons'
 
 export const GAME_EXE = 'game_scarlett_master.exe'
 
@@ -60,6 +61,10 @@ const DEFAULTS: readonly (readonly [string, string])[] = [
   ['metrics', 'off'],
   ['pipelines_all', 'off'],
   ['pipeline_wait', 'off'],
+  // Store add-ons treated as owned offline (Ultimate Edition, Vice City Pack, extra IDs): CLANCY_OWNED
+  ['store_ultimate', 'off'],
+  ['store_vice_city', 'off'],
+  ['store_owned', ''],
   ['extra', ''],
   ['reco_version', ''],
   ['driver_dismissed', ''],
@@ -484,6 +489,8 @@ export function environment(s: ClancySettings, layer: ClancyLayer, filesWritten:
   if (s.on('metrics')) set('CLANCY_METRICS', join(layer.home, 'logs', `metrics-${stamp}.csv`))
   if (s.on('pipelines_all')) set('CLANCY_PIPELINES_ALL', '1')
   if (s.get('pipeline_wait') !== 'off') set('CLANCY_PIPELINE_WAIT_MS', s.get('pipeline_wait'))
+  const owned = ownedIds(s)
+  if (owned) set('CLANCY_OWNED', owned)
   for (const piece of s.get('extra').split(';')) {
     const at = piece.indexOf('=')
     if (at < 0) continue
@@ -493,6 +500,14 @@ export function environment(s: ClancySettings, layer: ClancyLayer, filesWritten:
     }
   }
   return e
+}
+
+/** The Store IDs the Clancy Launcher's Store switches and its extra-IDs field ask for, comma-separated ('' = none). */
+function ownedIds(s: ClancySettings): string {
+  const ids = s.get('store_owned').split(',')
+  if (s.on('store_vice_city')) ids.unshift(VICE_CITY_PACK_ID)
+  if (s.on('store_ultimate')) ids.unshift(ULTIMATE_EDITION_ID)
+  return mergeOwned('', ids)
 }
 
 /** Orçamento de streaming: 2000 a 16000 MB; qualquer outra coisa deixa o automático. */

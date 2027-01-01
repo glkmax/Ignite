@@ -536,7 +536,7 @@ test('providers: escolhe pasta, instala, joga, atualiza, pre-release, remove', a
   await expect(fecharAoJogar).not.toBeChecked()
   await fecharAoJogar.check()
   await expect(fecharAoJogar).toBeChecked()
-  expect(JSON.parse(readFileSync(join(userData, 'preferencias.json'), 'utf8'))).toEqual({ closeOnPlay: true })
+  expect(JSON.parse(readFileSync(join(userData, 'preferencias.json'), 'utf8'))).toEqual({ closeOnPlay: true, forceAddons: false })
   await page.keyboard.press('Escape')
   rmSync(join(game, 'jogou.txt'), { force: true })
   const fechou = new Promise<void>((r) => app.once('close', () => r()))

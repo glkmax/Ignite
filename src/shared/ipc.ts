@@ -475,10 +475,12 @@ export interface LauncherState {
   supportPopup: boolean
   /** Jogar fecha o Ignite em vez de minimizar (Configurações; desmarcado por padrão) */
   closeOnPlay: boolean
+  /** Play forces the Ultimate Edition and the Vice City Pack on in any port (Settings; off by default) */
+  forceAddons: boolean
 }
 
 /** Estado do jogo (DownloadManager); o main junta os providers antes de enviar. */
-export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale' | 'appUpdate' | 'supportPopup' | 'closeOnPlay'>
+export type GameState = Omit<LauncherState, 'providers' | 'locale' | 'localePref' | 'systemLocale' | 'appUpdate' | 'supportPopup' | 'closeOnPlay' | 'forceAddons'>
 
 export interface DiskInfo {
   dir: string
@@ -517,6 +519,8 @@ export interface InvokeMap {
   'settings:setLocale': { args: [pref: LocalePref]; ret: void }
   /** Jogar fecha o Ignite (true) ou só minimiza (false) */
   'settings:setCloseOnPlay': { args: [on: boolean]; ret: void }
+  /** Play forces the Ultimate Edition and the Vice City Pack on */
+  'settings:setForceAddons': { args: [on: boolean]; ret: void }
   /** hides the support popup until Ignite is updated to another version */
   'settings:setSupportHidden': { args: [hidden: boolean]; ret: void }
   'provider:select': { args: [id: string]; ret: void }
@@ -612,6 +616,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'shell:openCredit',
   'settings:setLocale',
   'settings:setCloseOnPlay',
+  'settings:setForceAddons',
   'settings:setSupportHidden',
   'provider:select',
   'provider:queue',
