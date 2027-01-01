@@ -42,6 +42,7 @@ import type {
 } from '@shared/ipc'
 import { splitPortuguese } from '../lib/markdown'
 import { isOlder, newerSaveSource, offerKey, saveTime } from '../lib/saves'
+import { norm } from '../lib/search'
 import { useLauncher, useT } from '../store/launcher'
 import { Markdown } from './Markdown'
 import { PortIcon } from './PortIcon'
@@ -83,14 +84,6 @@ function useChosen(p: ProviderInfo, showPrerelease: boolean): [string, (tag: str
   const fallback = (p.updateAvailable ? p.latestTag : null) ?? p.installed?.tag ?? p.latestTag ?? versions[0]?.tag ?? ''
   const chosen = stored && versions.some((v) => v.tag === stored) ? stored : fallback
   return [chosen, (tag) => setStored(p.id, tag)]
-}
-
-/** Busca sem acento e sem diferenciar maiúsculas. */
-function norm(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
 }
 
 type Filtro = 'todos' | 'instalados' | 'atualizar'

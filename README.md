@@ -54,6 +54,9 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
   `settings.ini`. Save one port's settings as a profile and apply it to the others: each port gets only
   the options it has, with values it accepts (XeSS on one, DittoSR on another), and Ignite lists what was
   left out. It can also apply the profile to every port before playing.
+- **Servers.** Lists the public servers of [AmericasM](https://americasm.tech), a multiplayer mod that is a
+  separate program, and opens it on the one you pick. The list is only read when you open the screen, and
+  Ignite doesn't download or install AmericasM: without it, the button opens its website.
 - **Self-update.** Ignite checks its own releases when it opens and updates itself on the spot,
   keeping your settings, ports and saves. If you're in the middle of something, it waits for a restart.
 - **English and Brazilian Portuguese**, following Windows (changeable in Settings).

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { app, dialog, ipcMain, powerSaveBlocker, shell, type BrowserWindow } from 'electron'
 import { gameConfig } from '../shared/game.config'
 import type { EventChannel, EventMap, GameState, InvokeChannel, InvokeMap, LauncherState, Result } from '../shared/ipc'
+import { AmericasmService } from './americasm/service'
 import { DownloadManager } from './download/download-manager'
 import { detectGpu } from './providers/gpu'
 import { PortwatchService } from './portwatch/service'
@@ -132,6 +133,9 @@ async function boot(): Promise<void> {
     (data, pc) => providers.setPortwatch(data, pc),
     (data) => providers.setActivity(data)
   )
+
+  // public AmericasM servers, asked for only by the Servers screen
+  const americasm = new AmericasmService()
 
   /**
    * Pasta dos ports: seletor de pasta do Windows (não o "Salvar como", que mostra tipo de arquivo e
@@ -345,6 +349,15 @@ async function boot(): Promise<void> {
     await providers.reloadConfig()
     send('state:changed', fullState())
   })
+
+  handle('servers:list', (refresh) => americasm.list(refresh === true))
+  handle('servers:join', async (id) => {
+    await americasm.join(str(id, 'server'))
+    // AmericasM opens the game: step aside, as when playing
+    if (getPrefs().closeOnPlay) app.quit()
+    else win?.minimize()
+  })
+  handle('servers:openPage', (page) => americasm.openPage(page === 'download' ? 'download' : 'site'))
 
   handle('update:check', () => updater.check())
   handle('update:apply', () => {

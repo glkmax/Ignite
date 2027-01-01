@@ -378,6 +378,31 @@ export interface ProvidersState {
   graphicsAuto: boolean
 }
 
+/** A public AmericasM server. Name, description and tags come from whoever runs it: plain text only. */
+export interface GameServer {
+  /** "cta:" and 32 hexadecimal digits */
+  id: string
+  name: string
+  description: string
+  players: number
+  maxPlayers: number
+  tags: string[]
+  /** only players the server approved can join */
+  whitelisted: boolean
+}
+
+/** What the Servers screen shows. */
+export interface ServerList {
+  /** the ones with players first */
+  servers: GameServer[]
+  /** when the list was read (ms); null = never */
+  checkedAt: number | null
+  /** the last read failed: `servers` is the previous list */
+  error: string | null
+  /** AmericasM is installed on this PC */
+  installed: boolean
+}
+
 /** Atualização do próprio launcher (releases do GitHub). */
 export interface AppUpdateState {
   /** versão em uso */
@@ -522,6 +547,12 @@ export interface InvokeMap {
   'graphics:setAuto': { args: [on: boolean]; ret: void }
   /** abre o settings.ini do port no editor padrão */
   'graphics:openFile': { args: [id: string]; ret: void }
+  /** public AmericasM servers; read from its site when the screen opens (at most once a minute) or on refresh */
+  'servers:list': { args: [refresh: boolean]; ret: ServerList }
+  /** opens AmericasM, which joins the server */
+  'servers:join': { args: [id: string]; ret: void }
+  /** AmericasM's website, or its download page, in the browser */
+  'servers:openPage': { args: [page: 'site' | 'download']; ret: void }
   /** confere agora se há versão nova do launcher (e baixa, se houver) */
   'update:check': { args: []; ret: void }
   /** fecha o launcher, troca os arquivos pela versão baixada e abre de novo */
@@ -591,6 +622,9 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'graphics:applyProfile',
   'graphics:setAuto',
   'graphics:openFile',
+  'servers:list',
+  'servers:join',
+  'servers:openPage',
   'update:check',
   'update:apply',
   'update:openPage'

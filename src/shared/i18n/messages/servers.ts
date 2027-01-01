@@ -1,0 +1,86 @@
+/** Texts: "servers" area. `ptBR` needs the same keys and parameters as `en`. */
+export const en = {
+  title: 'Servers',
+  ports: 'Ports',
+  screens: 'Screens',
+  search: 'Search servers',
+  refresh: 'Refresh',
+  refreshing: 'Refreshing',
+  updated: (ago: string) => `Updated ${ago}`,
+  filters: { all: 'All', playing: 'With players' },
+  loading: 'Looking for servers…',
+  empty: 'No servers are open right now.',
+  nobody: 'Nobody is playing right now.',
+  noMatch: (q: string) => `No servers match "${q}".`,
+  unavailable: "Couldn't read the AmericasM server list. Check your connection and refresh.",
+  players: 'Players',
+  playersOf: (n: string, max: string) => `${n} of ${max}`,
+  playersOn: (n: string, max: string) => `${n} of ${max} players`,
+  full: 'Full',
+  access: 'Access',
+  open: 'Open',
+  openNote: 'Anyone can join.',
+  whitelist: 'Whitelist',
+  whitelistNote: 'Only players the server approved can join.',
+  tags: 'Tags',
+  join: 'Join',
+  download: 'Get AmericasM',
+  downloadNote: 'Opens its website',
+  howTitle: 'How joining works',
+  how: [
+    'AmericasM is a separate program: it opens the game and joins the server.',
+    'It uses its own game settings, not the ones of the ports in Ignite.',
+    'The server list comes from americasm.tech when you open this screen.'
+  ],
+  missingTitle: 'You need AmericasM to join',
+  missing: [
+    'AmericasM is a separate program. Ignite does not download or install it: the button opens its website.',
+    'After installing it, come back here and refresh.'
+  ],
+  site: 'AmericasM website',
+  invalidServer: 'This server cannot be opened.',
+  notInstalled: 'AmericasM is not installed on this PC.'
+}
+
+export const ptBR: typeof en = {
+  title: 'Servidores',
+  ports: 'Ports',
+  screens: 'Telas',
+  search: 'Buscar servidor',
+  refresh: 'Atualizar lista',
+  refreshing: 'Atualizando',
+  updated: (ago: string) => `Atualizada ${ago}`,
+  filters: { all: 'Todos', playing: 'Com jogadores' },
+  loading: 'Procurando servidores…',
+  empty: 'Nenhum servidor aberto agora.',
+  nobody: 'Ninguém está jogando agora.',
+  noMatch: (q: string) => `Nenhum servidor com "${q}".`,
+  unavailable: 'Não deu para ler a lista de servidores do AmericasM. Confira a conexão e atualize a lista.',
+  players: 'Jogadores',
+  playersOf: (n: string, max: string) => `${n} de ${max}`,
+  playersOn: (n: string, max: string) => `${n} de ${max} jogadores`,
+  full: 'Cheio',
+  access: 'Acesso',
+  open: 'Aberto',
+  openNote: 'Qualquer pessoa pode entrar.',
+  whitelist: 'Whitelist',
+  whitelistNote: 'Só entra quem o servidor aprovou.',
+  tags: 'Etiquetas',
+  join: 'Entrar',
+  download: 'Obter AmericasM',
+  downloadNote: 'Abre o site dele',
+  howTitle: 'Como funciona',
+  how: [
+    'O AmericasM é um programa à parte: ele abre o jogo e entra no servidor.',
+    'Ele usa as próprias configurações do jogo, não as dos ports do Ignite.',
+    'A lista de servidores vem de americasm.tech quando você abre esta tela.'
+  ],
+  missingTitle: 'Para entrar, é preciso ter o AmericasM',
+  missing: [
+    'O AmericasM é um programa à parte. O Ignite não o baixa nem instala: o botão abre o site dele.',
+    'Depois de instalar, volte aqui e atualize a lista.'
+  ],
+  site: 'Site do AmericasM',
+  invalidServer: 'Não dá para abrir este servidor.',
+  notInstalled: 'O AmericasM não está instalado neste PC.'
+}

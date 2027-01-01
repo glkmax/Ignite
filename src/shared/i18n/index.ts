@@ -13,6 +13,7 @@ import * as portsMain from './messages/portsMain'
 import * as portsConfig from './messages/portsConfig'
 import * as download from './messages/download'
 import * as update from './messages/update'
+import * as servers from './messages/servers'
 import { getLocale, type Locale } from './locale'
 
 export * from './locale'
@@ -25,7 +26,8 @@ const en = {
   portsMain: portsMain.en,
   portsConfig: portsConfig.en,
   download: download.en,
-  update: update.en
+  update: update.en,
+  servers: servers.en
 }
 
 export type Messages = typeof en
@@ -38,7 +40,8 @@ const ptBR: Messages = {
   portsMain: portsMain.ptBR,
   portsConfig: portsConfig.ptBR,
   download: download.ptBR,
-  update: update.ptBR
+  update: update.ptBR,
+  servers: servers.ptBR
 }
 
 export const messages: Record<Locale, Messages> = { en, 'pt-BR': ptBR }

@@ -15,6 +15,8 @@ function readPlayOptions(): Record<string, number> {
   }
 }
 
+export type Screen = 'ports' | 'servers'
+
 interface LauncherStore {
   state: LauncherState | null
   /** progresso separado do estado: só quem lê progresso re-renderiza a cada tick */
@@ -24,6 +26,12 @@ interface LauncherStore {
   /** chosen way to open each port (index in playOptions) */
   playOption: Record<string, number>
   setPlayOption(id: string, option: number): void
+  /** which screen shows once the game is ready */
+  screen: Screen
+  setScreen(screen: Screen): void
+  /** server picked in the Servers screen */
+  chosenServer: string | null
+  setChosenServer(id: string): void
   drawerOpen: boolean
   actionError: string | null
   /** versão escolhida no seletor de cada provider (só da tela; o main não guarda) */
@@ -45,6 +53,10 @@ export const useLauncher = create<LauncherStore>((set) => ({
       localStorage.setItem(PLAY_OPTIONS_KEY, JSON.stringify(playOption))
       return { playOption }
     }),
+  screen: 'ports',
+  setScreen: (screen) => set({ screen, actionError: null }),
+  chosenServer: null,
+  setChosenServer: (id) => set({ chosenServer: id }),
   drawerOpen: false,
   actionError: null,
   chosenVersion: {},

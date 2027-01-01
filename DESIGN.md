@@ -61,6 +61,9 @@ botão principal 60px. Card dentro de card não existe.
   que abre no launcher dele, ganha "Abrir com" ao lado das abas; a escolha fica guardada.
 - **Abas do port:** Visão geral (como ele roda neste PC, o que mudou, saves e gráficos em resumo, links),
   Versões (lista e notas da escolhida), Saves, Gráficos. A aba vale para todos os ports. A página rola inteira.
+- **Servidores** (`ServersPanel`): a mesma lista e a mesma página dos ports, com os servidores públicos do
+  AmericasM. Troca-se de tela na barra de título (`.screens`), que só oferece a escolha com o jogo pronto. O botão
+  roxo é Entrar ou, sem o AmericasM neste PC, Obter AmericasM. A lista só é lida ao abrir a tela ou atualizar.
 - **Avisos** (`.notices`): faixas no alto, uma por assunto, com a ação à direita.
 - **Ajustes:** gaveta de 420px à direita. Esc fecha.
 
