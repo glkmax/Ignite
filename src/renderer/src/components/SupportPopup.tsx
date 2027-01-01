@@ -4,9 +4,13 @@ import { useLauncher, useT } from '../store/launcher'
 
 export const SUPPORT_URL = 'https://buymeacoffee.com/ignite.vi'
 
-/** Convite para apoiar o projeto: abre uma vez por abertura do launcher e fecha por Esc, X ou "Agora não". */
+/**
+ * Convite para apoiar o projeto: abre uma vez por abertura do launcher e fecha por Esc, X ou "Agora não".
+ * "Não exibir mais" vale até o Ignite ser atualizado.
+ */
 export function SupportPopup(): React.JSX.Element | null {
   const [open, setOpen] = useState(true)
+  const [hide, setHide] = useState(false)
   const act = useLauncher((s) => s.act)
   const ctaRef = useRef<HTMLButtonElement>(null)
   const t = useT()
@@ -47,6 +51,20 @@ export function SupportPopup(): React.JSX.Element | null {
           <button className="botao-texto" onClick={() => setOpen(false)}>
             {t.launcher.supportLater}
           </button>
+        </div>
+        <div>
+          <label className="caixa">
+            <input
+              type="checkbox"
+              checked={hide}
+              onChange={(e) => {
+                setHide(e.target.checked)
+                void act('settings:setSupportHidden', e.target.checked)
+              }}
+            />
+            {t.launcher.supportHide}
+          </label>
+          <p className="nota">{t.launcher.supportHideNote}</p>
         </div>
       </div>
     </div>

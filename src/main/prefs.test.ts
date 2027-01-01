@@ -17,6 +17,11 @@ describe('prefs', () => {
     expect(parsePrefs('{"closeOnPlay":1}').closeOnPlay).toBe(false)
   })
 
+  it('keeps the version in which the support popup was hidden', () => {
+    expect(parsePrefs('{"supportHiddenIn":"1.0.21"}')).toEqual({ closeOnPlay: false, supportHiddenIn: '1.0.21' })
+    for (const bad of ['true', '""', '7', 'null']) expect(parsePrefs(`{"supportHiddenIn":${bad}}`)).toEqual(DEFAULT_PREFS)
+  })
+
   it('falls back to the defaults on a broken or empty file', () => {
     expect(parsePrefs('not json')).toEqual(DEFAULT_PREFS)
     expect(parsePrefs('')).toEqual(DEFAULT_PREFS)

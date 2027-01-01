@@ -6,6 +6,8 @@ import { app } from 'electron'
 export interface Prefs {
   /** Jogar fecha o Ignite em vez de minimizar (o port segue rodando: é aberto destacado) */
   closeOnPlay: boolean
+  /** Ignite version in which the player asked not to see the support popup again; another version shows it again */
+  supportHiddenIn?: string
 }
 
 export const DEFAULT_PREFS: Prefs = { closeOnPlay: false }
@@ -14,7 +16,8 @@ export const DEFAULT_PREFS: Prefs = { closeOnPlay: false }
 export function parsePrefs(text: string): Prefs {
   try {
     const raw = JSON.parse(text) as Partial<Record<keyof Prefs, unknown>> | null
-    return { closeOnPlay: raw?.closeOnPlay === true }
+    const hidden = raw?.supportHiddenIn
+    return { closeOnPlay: raw?.closeOnPlay === true, ...(typeof hidden === 'string' && hidden ? { supportHiddenIn: hidden } : {}) }
   } catch {
     return { ...DEFAULT_PREFS }
   }

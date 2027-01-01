@@ -239,3 +239,31 @@ test('ao abrir mostra o convite de apoio; Esc fecha', async () => {
   await expect(popup).toHaveCount(0)
   await app.close()
 })
+
+test('support popup: "don\'t show again" lasts until Ignite is updated', async () => {
+  const data = mkdtempSync(join(tmpdir(), 'launcher-support-'))
+  const open = async (shown: boolean): Promise<{ app: ElectronApplication; page: Page }> => {
+    const app = await electron.launch({
+      args: ['.', `--user-data-dir=${data}`],
+      env: { ...process.env, LAUNCHER_SYSTEM_LOCALE: 'pt-BR', LAUNCHER_NO_SUPPORT_POPUP: '0', LAUNCHER_NO_PORTWATCH: '1', LAUNCHER_GITHUB_API: 'http://127.0.0.1:9' } as Record<string, string>
+    })
+    const page = await app.firstWindow()
+    await page.waitForSelector('.comando')
+    await expect(page.locator('.popup')).toHaveCount(shown ? 1 : 0)
+    return { app, page }
+  }
+  const prefs = join(data, 'preferencias.json')
+
+  const first = await open(true)
+  await first.page.getByLabel('Não exibir mais').check()
+  await expect(first.page.locator('.popup')).toBeVisible()
+  await first.page.screenshot({ path: 'test-results/support.png' })
+  await first.page.getByRole('button', { name: 'Agora não' }).last().click()
+  await first.app.close()
+
+  await (await open(false)).app.close()
+
+  // the choice was made in another version: an update brings it back
+  writeFileSync(prefs, JSON.stringify({ closeOnPlay: false, supportHiddenIn: '0.0.1' }))
+  await (await open(true)).app.close()
+})

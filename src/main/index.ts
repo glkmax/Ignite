@@ -82,13 +82,16 @@ async function boot(): Promise<void> {
   initLocale()
   initPrefs()
 
+  // decided once: ticking "don't show again" must not close the popup that is open
+  const supportPopup = process.env.LAUNCHER_NO_SUPPORT_POPUP !== '1' && getPrefs().supportHiddenIn !== app.getVersion()
+
   // o jogo e os providers têm gerenciadores próprios; o renderer recebe um estado só
   const fullState = (game: GameState = manager.getState()): LauncherState => ({
     ...game,
     providers: providers.getState(),
     ...localeState(),
     appUpdate: updater.getState(),
-    supportPopup: process.env.LAUNCHER_NO_SUPPORT_POPUP !== '1',
+    supportPopup,
     closeOnPlay: getPrefs().closeOnPlay
   })
   // o próprio launcher: confere as releases do GitHub e troca os arquivos ao reiniciar
@@ -348,6 +351,10 @@ async function boot(): Promise<void> {
     setLocalePref(pref)
     await providers.reloadConfig()
     send('state:changed', fullState())
+  })
+
+  handle('settings:setSupportHidden', (hidden) => {
+    setPrefs({ supportHiddenIn: hidden === true ? app.getVersion() : undefined })
   })
 
   handle('servers:list', (refresh) => servers.list(refresh === true))

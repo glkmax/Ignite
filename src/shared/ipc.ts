@@ -471,7 +471,7 @@ export interface LauncherState {
   /** idioma que o Windows indica (mostrado em "Automático (...)") */
   systemLocale: Locale
   appUpdate: AppUpdateState
-  /** mostra o convite para apoiar o projeto ao abrir (desligado nos testes) */
+  /** mostra o convite para apoiar o projeto ao abrir; "não exibir mais" vale até o Ignite mudar de versão (desligado nos testes) */
   supportPopup: boolean
   /** Jogar fecha o Ignite em vez de minimizar (Configurações; desmarcado por padrão) */
   closeOnPlay: boolean
@@ -517,6 +517,8 @@ export interface InvokeMap {
   'settings:setLocale': { args: [pref: LocalePref]; ret: void }
   /** Jogar fecha o Ignite (true) ou só minimiza (false) */
   'settings:setCloseOnPlay': { args: [on: boolean]; ret: void }
+  /** hides the support popup until Ignite is updated to another version */
+  'settings:setSupportHidden': { args: [hidden: boolean]; ret: void }
   'provider:select': { args: [id: string]; ret: void }
   /** picks the port to install once the game is ready (null = none); asks for the ports folder the first time */
   'provider:queue': { args: [id: string | null]; ret: void }
@@ -610,6 +612,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   'shell:openCredit',
   'settings:setLocale',
   'settings:setCloseOnPlay',
+  'settings:setSupportHidden',
   'provider:select',
   'provider:queue',
   'provider:install',
