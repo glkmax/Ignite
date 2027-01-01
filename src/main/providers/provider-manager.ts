@@ -357,7 +357,8 @@ export class ProviderManager {
   /** Um passo de setup/beforePlay: grava o .ini/.json/texto ou executa o arquivo e devolve o código de saída. */
   private async runStep(action: ProviderAction, env: Record<string, string>, id: string, what: string): Promise<number> {
     if (!action.ini) return runAndWait(action, env, this.logFile(id), what)
-    const { file, set, format, content } = action.ini
+    const { file, set, format, content, unless } = action.ini
+    if (unless && existsSync(unless)) return 0
     if (format === 'text') await setTextFile(file, content ?? '')
     else await setIniKeys(file, set, format)
     const keys = format === 'text' ? JSON.stringify(content ?? '') : Object.entries(set).map(([k, v]) => `${k} = ${v}`).join(', ')

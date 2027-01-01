@@ -16,6 +16,8 @@ export interface IniEdit {
   set: Record<string, string>
   /** `text` only: the whole file content (accepts placeholders), e.g. a game-dir.txt holding just {game} */
   content?: string
+  /** the step is skipped while this file or folder exists */
+  unless?: string
 }
 
 /** Um passo: executar .exe, .bat/.cmd ou .ps1 (`run`) ou, em setup/beforePlay, gravar um .ini, .json ou texto (`ini`/`json`/`text`). */
@@ -261,6 +263,11 @@ function parseAction(v: unknown, where: string, allowIni: boolean): ProviderActi
         : o.text !== undefined
           ? parseText(o.text, o.content, where)
           : null
+  const unless = str(o.unless, `${where}.unless`, false)
+  if (unless !== null) {
+    if (!ini) fail(`${where}.unless`, m.unlessOnlyWithFile)
+    ini.unless = unless
+  }
   // jogar como o Clancy: o executável padrão é o clancy.exe do pacote
   const run = ini ? '' : clancy && o.run === undefined ? '{port}/bin/clancy.exe' : str(o.run, `${where}.run`, true)!
   const args = o.args ?? []
@@ -460,7 +467,8 @@ export function expandAction(a: ProviderAction, ctx: TokenContext): ProviderActi
           format: a.ini.format,
           file: expandTokens(a.ini.file, ctx),
           set: Object.fromEntries(Object.entries(a.ini.set).map(([k, v]) => [k, expandTokens(v, ctx)])),
-          ...(a.ini.content !== undefined ? { content: expandTokens(a.ini.content, ctx) } : {})
+          ...(a.ini.content !== undefined ? { content: expandTokens(a.ini.content, ctx) } : {}),
+          ...(a.ini.unless !== undefined ? { unless: expandTokens(a.ini.unless, ctx) } : {})
         }
       : null,
     args: a.args.map((x) => expandTokens(x, ctx)),

@@ -114,6 +114,7 @@ Full form:
 | `gpu` | `setup`, `beforePlay` | `"nvidia"` or `"amd"`: the step only runs on that graphics card. |
 | `ini` + `set` | `setup`, `beforePlay` | Instead of `run`: writes `key = value` lines into a file, keeping comments and other keys. Creates the file if needed. Example: `{ "ini": "{port}/launcher.ini", "set": { "game_dir": "{game}" } }`. |
 | `json` + `set` | `setup`, `beforePlay` | Like `ini`, for a JSON settings file. A key with dots goes inside nested objects (`"paths.gameDir"` → `{ "paths": { "gameDir": … } }`), creating them if needed; every other value in the file stays. Creates the file if needed; stops with an error if the file isn't valid JSON, instead of overwriting it. Example: `{ "json": "{port}\\launcher-config.json", "set": { "paths.gameDir": "{game}" } }`. |
+| `unless` | with `ini`, `json` or `text` | File or folder path: the step is skipped while it exists. Suspect uses it so Ignite doesn't create its new data folder before its launcher has renamed the old one. |
 | `clancy` | `play` | Clancy ports only: `"series-x"`, `"series-s"` or `"ini"`. Starts the game directly, the same way the Clancy launcher's PLAY does (reads `{port}/launcher.ini`, writes the game's settings, passes the same `CLANCY_*` variables). `run` defaults to `{port}/bin/clancy.exe`. |
 
 In JSON, backslashes must be doubled (`"{port}\\play.bat"`). Forward slashes work everywhere and are easier: `"{port}/play.bat"`.

@@ -899,6 +899,49 @@
           "run": "{port}/vodka-continued-launcher.exe"
         }
       ]
+    },
+    {
+      "id": "suspect",
+      "name": "Suspect",
+      "description": {
+        "en": "Suspect by DKSus17: one launcher with two engines, Suspect Native (NVIDIA GTX 16 or RTX, AMD RX 6000+ and Intel Arc) and Suspect Classic (NVIDIA only). On first use, install an engine in its Library → Versions page. The first start prepares the game and can take 30 minutes or more. The Saves and Graphics tabs here are Suspect Native's.",
+        "pt-BR": "Suspect, do DKSus17: um launcher com dois motores, o Suspect Native (NVIDIA GTX 16 ou RTX, AMD RX 6000+ e Intel Arc) e o Suspect Classic (só NVIDIA). No primeiro uso, instale um motor na página Library → Versions dele. A primeira partida prepara o jogo e pode levar 30 minutos ou mais. As abas Saves e Gráficos daqui são do Suspect Native."
+      },
+      "repo": "DKSus17/Suspect",
+      "portwatch": "suspect",
+      "icon": "launcher/branding/3.0.0/suspect.ico",
+      "asset": "Suspect-Launcher.exe",
+      "saves": "{localappdata}/Suspect/native/home/data/7952987A/saves",
+      "savesWith": [
+        "storage"
+      ],
+      "graphics": "{localappdata}/Suspect/native/home/data/7952987A/settings.ini",
+      "beforePlay": {
+        "json": "{localappdata}\\Suspect\\launcher\\config.json",
+        "set": {
+          "game_dir": "{game}"
+        },
+        "unless": "{localappdata}\\VIctorySuspect"
+      },
+      "play": [
+        {
+          "label": {
+            "en": "Suspect Launcher",
+            "pt-BR": "Launcher do Suspect"
+          },
+          "run": "{port}/Suspect-Launcher.exe"
+        },
+        {
+          "label": {
+            "en": "Straight to the game",
+            "pt-BR": "Direto no jogo"
+          },
+          "run": "{port}/Suspect-Launcher.exe",
+          "args": [
+            "--play"
+          ]
+        }
+      ]
     }
   ]
 }

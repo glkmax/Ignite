@@ -82,6 +82,7 @@ A portable Windows launcher that installs the game, manages its PC ports and kee
 | **Darner** | NVIDIA GTX 16 / RTX, AMD RX 6000+, Intel Arc | Single-program port by TrustNo1 with DLSS, FSR, XeSS frame generation and ray tracing, set in the in-game F1 menu. Series X or Series S. | TrustNo1/Darner (GTAHub) |
 | **Tequila** | NVIDIA RTX | VODKA-based port by recompdev focused on picture quality and steady frame pacing, with its own launcher. | [recompdev/tequila](https://github.com/recompdev/tequila) |
 | **VODKA Continued** | NVIDIA RTX (AMD RX 6000+ experimental) | Carries on from the last VODKA, which was discontinued, with lower memory use and a new launcher. Same saves as VODKA. | ClemEsBot1/vodka-continued (GTAHub), with codefloe.com as fallback |
+| **Suspect** | NVIDIA GTX 16 / RTX, AMD RX 6000+, Intel Arc | Launcher by DKSus17 with two engines, installed from its Library → Versions page: Suspect Native (any of these cards, based on Darner) and Suspect Classic (NVIDIA only). | [DKSus17/Suspect](https://github.com/DKSus17/Suspect) |
 
 Missing one? [Request it](https://github.com/glkmax/Ignite/issues/new?template=provider-request.yml) or
 [add it yourself](CONTRIBUTING.md).

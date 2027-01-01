@@ -149,7 +149,8 @@ describe('"saves" no providers.json', () => {
       ['larp-more-better', '{port}/data/7952987A/saves'],
       ['darner', '{localappdata}/darner/data/7952987A/saves'],
       ['tequila', '{appdata}/app.tequila.launcher/data/7952987A/saves'],
-      ['vodka-continued', '{appdata}/app.skuza.vodka/data/7952987A/saves']
+      ['vodka-continued', '{appdata}/app.skuza.vodka/data/7952987A/saves'],
+      ['suspect', '{localappdata}/Suspect/native/home/data/7952987A/saves']
     ])
   })
 })
