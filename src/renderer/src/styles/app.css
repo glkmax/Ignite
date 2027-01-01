@@ -1209,6 +1209,10 @@ select.campo:disabled {
   display: flex;
   flex-direction: column;
 }
+.indice__mod {
+  flex: none;
+  width: 100%;
+}
 .server > .ficha {
   flex: 1;
 }

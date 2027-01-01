@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, Play, RefreshCw, Search } from 'lucide-react'
 import { formatAgo, formatNumber } from '@shared/format'
-import type { GameServer, ServerList } from '@shared/ipc'
+import type { GameServer, Multiplayer, MultiplayerId, ServerList } from '@shared/ipc'
 import { norm } from '../lib/search'
 import { useLauncher, useT } from '../store/launcher'
 
 /*
- * Servers screen: the public AmericasM servers, with the same list and page as the ports.
- * The list is asked for when the screen opens and by the refresh button, never in the background.
+ * Servers screen: the public servers of the multiplayer mods, with the same list and page as the ports.
+ * The lists are asked for when the screen opens and by the refresh button, never in the background.
  */
 
 type Filter = 'all' | 'playing'
@@ -24,10 +24,10 @@ function ServerIcon({ name, size }: { name: string; size: number }): React.JSX.E
 
 const isFull = (s: GameServer): boolean => s.maxPlayers > 0 && s.players >= s.maxPlayers
 
-function ServerRow({ s, selected, onSelect }: { s: GameServer; selected: boolean; onSelect: () => void }): React.JSX.Element {
+function ServerRow({ s, mod, selected, onSelect }: { s: GameServer; mod: string; selected: boolean; onSelect: () => void }): React.JSX.Element {
   const t = useT().servers
   const players = [formatNumber(s.players, 0), formatNumber(s.maxPlayers, 0)] as const
-  const note = isFull(s) ? t.full : s.whitelisted ? t.whitelist : null
+  const note = s.playersInReview ? t.inReview : isFull(s) ? t.full : s.access === 'whitelist' || s.access === 'password' ? t.accessName[s.access] : null
   const ref = useRef<HTMLLabelElement>(null)
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -40,15 +40,16 @@ function ServerRow({ s, selected, onSelect }: { s: GameServer; selected: boolean
         <span className="provider__nome" title={s.name}>
           {s.name}
         </span>
-        <span className="provider__meta num" data-tom={s.players > 0 ? 'ok' : undefined}>
+        <span className="provider__meta num" data-tom={s.players > 0 && !s.playersInReview ? 'ok' : undefined}>
           {note ? `${t.playersOf(...players)} · ${note}` : t.playersOn(...players)}
         </span>
+        <span className="provider__meta">{s.official ? `${mod} · ${t.official}` : mod}</span>
       </span>
     </label>
   )
 }
 
-function ServerPage({ s, installed }: { s: GameServer; installed: boolean }): React.JSX.Element {
+function ServerPage({ s, mod }: { s: GameServer; mod: Multiplayer }): React.JSX.Element {
   const act = useLauncher((st) => st.act)
   const t = useT().servers
   return (
@@ -60,17 +61,21 @@ function ServerPage({ s, installed }: { s: GameServer; installed: boolean }): Re
             <h1 className="ficha__nome server__name" id="server-name" title={s.name}>
               {s.name}
             </h1>
+            <p className="ficha__status">{s.official ? `${mod.name} · ${t.official}` : mod.name}</p>
             {s.description && <p className="ficha__descricao server__about">{s.description}</p>}
           </div>
           <div className="page-action">
-            {installed ? (
-              <button className="cta" onClick={() => void act('servers:join', s.id)}>
-                <Play size={20} strokeWidth={2} fill="currentColor" aria-hidden="true" /> {t.join}
-              </button>
+            {mod.installed ? (
+              <>
+                <button className="cta" onClick={() => void act('servers:join', s.id)}>
+                  <Play size={20} strokeWidth={2} fill="currentColor" aria-hidden="true" /> {mod.direct ? t.join : t.open(mod.name)}
+                </button>
+                {!mod.direct && <span className="nota">{t.openNote}</span>}
+              </>
             ) : (
               <>
-                <button className="cta" onClick={() => void act('servers:openPage', 'download')}>
-                  {t.download}
+                <button className="cta" onClick={() => void act('servers:openPage', mod.id, 'download')}>
+                  {t.download(mod.name)}
                 </button>
                 <span className="nota">{t.downloadNote}</span>
               </>
@@ -85,16 +90,24 @@ function ServerPage({ s, installed }: { s: GameServer; installed: boolean }): Re
               <dd>
                 <strong className="num">{t.playersOf(formatNumber(s.players, 0), formatNumber(s.maxPlayers, 0))}</strong>
                 <span className="fact__bar" style={{ '--p': s.maxPlayers ? Math.min(1, s.players / s.maxPlayers) : 0 } as React.CSSProperties} aria-hidden="true" />
-                {isFull(s) && <span className="nota">{t.full}</span>}
+                {(s.playersInReview || isFull(s)) && <span className="nota">{s.playersInReview ? t.inReviewNote : t.full}</span>}
               </dd>
             </div>
             <div className="fact">
               <dt>{t.access}</dt>
               <dd>
-                <strong>{s.whitelisted ? t.whitelist : t.open}</strong>
-                <span className="nota">{s.whitelisted ? t.whitelistNote : t.openNote}</span>
+                <strong>{t.accessName[s.access]}</strong>
+                <span className="nota">{t.accessNote[s.access]}</span>
               </dd>
             </div>
+            {s.version && (
+              <div className="fact">
+                <dt>{t.version}</dt>
+                <dd>
+                  <strong className="num">{s.version}</strong>
+                </dd>
+              </div>
+            )}
             {s.tags.length > 0 && (
               <div className="fact">
                 <dt>{t.tags}</dt>
@@ -111,17 +124,17 @@ function ServerPage({ s, installed }: { s: GameServer; installed: boolean }): Re
         </section>
         <div className="overview">
           <section className="card">
-            <h3 className="card__title">{installed ? t.howTitle : t.missingTitle}</h3>
+            <h3 className="card__title">{mod.installed ? t.howTitle : t.missingTitle(mod.name)}</h3>
             <ul className="before">
-              {(installed ? t.how : t.missing).map((line) => (
+              {[...(mod.installed ? [] : t.missing(mod.name)), ...t.how[mod.id]].map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
           </section>
         </div>
         <div className="page-links">
-          <button className="botao-texto" onClick={() => void act('servers:openPage', 'site')}>
-            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.site}
+          <button className="botao-texto" onClick={() => void act('servers:openPage', mod.id, 'site')}>
+            <ExternalLink size={16} strokeWidth={2} aria-hidden="true" /> {t.site(mod.name)}
           </button>
         </div>
       </div>
@@ -138,6 +151,7 @@ export function ServersPanel(): React.JSX.Element {
   const [busy, setBusy] = useState(true)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [mod, setMod] = useState<MultiplayerId | 'all'>('all')
   const search = useRef<HTMLInputElement>(null)
 
   const load = useCallback(
@@ -165,14 +179,18 @@ export function ServersPanel(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const servers = data?.servers ?? []
+  const mods = data?.mods ?? []
+  const all = data?.servers ?? []
+  const servers = mod === 'all' ? all : all.filter((s) => s.mod === mod)
   const playing = servers.filter((s) => s.players > 0)
+  const modName = (s: GameServer): string => mods.find((m) => m.id === s.mod)?.name ?? ''
   const shown = useMemo(() => {
     const q = norm(query.trim())
-    return (filter === 'playing' ? playing : servers).filter((s) => !q || norm(`${s.name} ${s.description} ${s.tags.join(' ')}`).includes(q))
+    return (filter === 'playing' ? playing : servers).filter((s) => !q || norm(`${s.name} ${s.description} ${s.tags.join(' ')} ${modName(s)}`).includes(q))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, query, filter])
+  }, [data, query, filter, mod])
   const current = servers.find((s) => s.id === chosen) ?? servers[0]
+  const currentMod = mods.find((m) => m.id === current?.mod)
   const filters: { id: Filter; label: string; n: number }[] = [
     { id: 'all', label: t.filters.all, n: servers.length },
     { id: 'playing', label: t.filters.playing, n: playing.length }
@@ -222,25 +240,34 @@ export function ServersPanel(): React.JSX.Element {
             </label>
           ))}
         </div>
+        <select className="campo indice__mod" aria-label={t.mod} value={mod} onChange={(e) => setMod(e.target.value as MultiplayerId | 'all')}>
+          <option value="all">{t.modOption(t.allMods, formatNumber(all.length, 0))}</option>
+          {mods.map((m) => (
+            <option key={m.id} value={m.id}>
+              {t.modOption(m.name, formatNumber(all.filter((s) => s.mod === m.id).length, 0))}
+            </option>
+          ))}
+        </select>
         <div role="radiogroup" aria-label={t.title} className="indice__lista">
           {shown.map((s) => (
-            <ServerRow key={s.id} s={s} selected={s.id === current?.id} onSelect={() => setChosen(s.id)} />
+            <ServerRow key={s.id} s={s} mod={modName(s)} selected={s.id === current?.id} onSelect={() => setChosen(s.id)} />
           ))}
+          {all.length > 0 && servers.length === 0 && <p className="indice__vazio">{t.noneHere}</p>}
           {servers.length > 0 && shown.length === 0 && <p className="indice__vazio">{query.trim() ? t.noMatch(query.trim()) : t.nobody}</p>}
         </div>
       </div>
-      {current ? (
+      {current && currentMod ? (
         <div className="server">
           {data?.error && (
             <p className="aviso server__error" role="alert">
               {data.error}
             </p>
           )}
-          <ServerPage key={current.id} s={current} installed={data?.installed ?? false} />
+          <ServerPage key={current.id} s={current} mod={currentMod} />
         </div>
       ) : (
         <div className="server__none" role="status">
-          <p>{busy ? t.loading : (data?.error ?? t.empty)}</p>
+          <p>{busy ? t.loading : (data?.error ?? (all.length ? t.noneHere : t.empty))}</p>
           {!busy && (
             <button className="botao" onClick={() => void load(true)}>
               <RefreshCw size={16} strokeWidth={2} aria-hidden="true" /> {t.refresh}

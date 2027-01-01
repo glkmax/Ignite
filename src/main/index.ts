@@ -3,10 +3,10 @@ import { dirname, join } from 'node:path'
 import { app, dialog, ipcMain, powerSaveBlocker, shell, type BrowserWindow } from 'electron'
 import { gameConfig } from '../shared/game.config'
 import type { EventChannel, EventMap, GameState, InvokeChannel, InvokeMap, LauncherState, Result } from '../shared/ipc'
-import { AmericasmService } from './americasm/service'
 import { DownloadManager } from './download/download-manager'
 import { detectGpu } from './providers/gpu'
 import { PortwatchService } from './portwatch/service'
+import { ServersService } from './servers/service'
 import { ProviderManager } from './providers/provider-manager'
 import { applyContentSecurityPolicy, ensureSingleInstance } from './security'
 import { createMainWindow } from './window'
@@ -134,8 +134,8 @@ async function boot(): Promise<void> {
     (data) => providers.setActivity(data)
   )
 
-  // public AmericasM servers, asked for only by the Servers screen
-  const americasm = new AmericasmService()
+  // public servers of the multiplayer mods, asked for only by the Servers screen
+  const servers = new ServersService()
 
   /**
    * Pasta dos ports: seletor de pasta do Windows (não o "Salvar como", que mostra tipo de arquivo e
@@ -350,14 +350,14 @@ async function boot(): Promise<void> {
     send('state:changed', fullState())
   })
 
-  handle('servers:list', (refresh) => americasm.list(refresh === true))
+  handle('servers:list', (refresh) => servers.list(refresh === true))
   handle('servers:join', async (id) => {
-    await americasm.join(str(id, 'server'))
-    // AmericasM opens the game: step aside, as when playing
+    await servers.join(str(id, 'server'))
+    // the mod opens the game: step aside, as when playing
     if (getPrefs().closeOnPlay) app.quit()
     else win?.minimize()
   })
-  handle('servers:openPage', (page) => americasm.openPage(page === 'download' ? 'download' : 'site'))
+  handle('servers:openPage', (mod, page) => servers.openPage(str(mod, 'mod'), page === 'download' ? 'download' : 'site'))
 
   handle('update:check', () => updater.check())
   handle('update:apply', () => {

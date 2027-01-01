@@ -376,29 +376,49 @@ export interface ProvidersState {
   graphicsAuto: boolean
 }
 
-/** A public AmericasM server. Name, description and tags come from whoever runs it: plain text only. */
+/** The multiplayer mods in the Servers screen. Each one is a separate program. */
+export type MultiplayerId = 'fastermp' | 'vimp' | 'leonidamp' | 'americasm'
+
+/** Who can join: anyone, only approved players, who has the password, or who signs in to the mod's account. */
+export type ServerAccess = 'open' | 'whitelist' | 'password' | 'account'
+
+/** A public server. Name, description and tags come from whoever runs it: plain text only. */
 export interface GameServer {
-  /** "cta:" and 32 hexadecimal digits */
+  /** the mod, ":" and the server's id in that mod's list */
   id: string
+  mod: MultiplayerId
   name: string
   description: string
   players: number
   maxPlayers: number
+  /** the mod is still checking the number of players, so it does not count in the order */
+  playersInReview: boolean
   tags: string[]
-  /** only players the server approved can join */
-  whitelisted: boolean
+  access: ServerAccess
+  /** version or build the server runs */
+  version: string | null
+  /** run by the mod's own team */
+  official: boolean
+}
+
+export interface Multiplayer {
+  id: MultiplayerId
+  name: string
+  /** its program is on this PC */
+  installed: boolean
+  /** its program can be opened straight on a server; if not, the player picks the server there */
+  direct: boolean
 }
 
 /** What the Servers screen shows. */
 export interface ServerList {
   /** the ones with players first */
   servers: GameServer[]
-  /** when the list was read (ms); null = never */
+  /** when the lists were read (ms); null = never */
   checkedAt: number | null
-  /** the last read failed: `servers` is the previous list */
+  /** which lists could not be read now; `servers` keeps what was read before */
   error: string | null
-  /** AmericasM is installed on this PC */
-  installed: boolean
+  mods: Multiplayer[]
 }
 
 /** Atualização do próprio launcher (releases do GitHub). */
@@ -545,12 +565,12 @@ export interface InvokeMap {
   'graphics:setAuto': { args: [on: boolean]; ret: void }
   /** abre o settings.ini do port no editor padrão */
   'graphics:openFile': { args: [id: string]; ret: void }
-  /** public AmericasM servers; read from its site when the screen opens (at most once a minute) or on refresh */
+  /** public servers of every mod; read from their sites when the screen opens (at most once a minute) or on refresh */
   'servers:list': { args: [refresh: boolean]; ret: ServerList }
-  /** opens AmericasM, which joins the server */
+  /** opens the server's mod, which joins it */
   'servers:join': { args: [id: string]; ret: void }
-  /** AmericasM's website, or its download page, in the browser */
-  'servers:openPage': { args: [page: 'site' | 'download']; ret: void }
+  /** the mod's website, or its download page, in the browser */
+  'servers:openPage': { args: [mod: MultiplayerId, page: 'site' | 'download']; ret: void }
   /** confere agora se há versão nova do launcher (e baixa, se houver) */
   'update:check': { args: []; ret: void }
   /** fecha o launcher, troca os arquivos pela versão baixada e abre de novo */
