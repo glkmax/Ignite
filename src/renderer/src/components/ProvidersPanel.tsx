@@ -1386,12 +1386,13 @@ interface Fact {
 
 /**
  * How the port does on this PC: PortWatch tests with this graphics card and, when there are none, the
- * actiVIty estimate (rank, estimated FPS and which console profile to play on). Then the version.
+ * actiVIty estimate (FPS and which console profile to play on). Then the rank on each site and the version.
  */
 function Facts({ p, gpu }: { p: ProviderInfo; gpu: string | null }): React.JSX.Element {
   const t = useT().providers
   const pw = p.portwatch
-  const a = pw?.fps ? null : p.activity
+  const ranked = p.activity
+  const a = pw?.fps ? null : ranked
   const e = a?.estimate
   const fps = (v: number): string => formatNumber(v, v < 10 ? 1 : 0)
   const profile = (c: ConsoleProfile): string => (c === 'series-x' ? 'Series X' : 'Series S')
@@ -1400,7 +1401,7 @@ function Facts({ p, gpu }: { p: ProviderInfo; gpu: string | null }): React.JSX.E
     facts.push({
       label: t.pwOnYourPc(gpu),
       value: pw.fps ? t.pwFps(fps(pw.fps.avg)) : '—',
-      sub: [pw.fps ? t.pwFpsWhere(pw.fps.reports, pw.fps.sameCpu, pw.fps.ram) : t.pwNoFps, pw.fpsRt ? t.pwFpsRt(fps(pw.fpsRt.avg)) : null].filter(Boolean).join(' · ')
+      sub: pw.fps ? t.pwFpsWhere(pw.fps.reports, pw.fps.sameCpu, pw.fps.ram) : t.pwNoFps
     })
   else if (a && (e || a.missing))
     facts.push({
@@ -1411,11 +1412,11 @@ function Facts({ p, gpu }: { p: ProviderInfo; gpu: string | null }): React.JSX.E
         : t.actMissing[a.missing!]
     })
   if (pw?.race != null) facts.push({ label: t.pwRace, value: `${formatNumber(pw.race, 1)}%`, bar: pw.race, tip: t.pwRaceTip })
-  if (a && a.rank !== null)
+  if (ranked && ranked.rank !== null)
     facts.push({
       label: 'actiVIty',
-      value: `#${a.rank}`,
-      sub: [a.score !== null ? t.actScore(formatNumber(a.score, 0), a.verified) : null, a.status ? t.actStatus(a.status) : null].filter(Boolean).join(' · '),
+      value: `#${ranked.rank}`,
+      sub: [ranked.score !== null ? t.actScore(formatNumber(ranked.score, 0), ranked.verified) : null, ranked.status ? t.actStatus(ranked.status) : null].filter(Boolean).join(' · '),
       tip: t.actTip
     })
   if (e)

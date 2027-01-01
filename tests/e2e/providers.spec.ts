@@ -83,7 +83,7 @@ test.beforeAll(async () => {
     if (url === '/api/lab/samples') {
       const t = (fps: number): number[] => [0, 0, 32, 1, 5, fps, 10, 0]
       res.writeHead(200, { 'content-type': 'application/json' })
-      return res.end(JSON.stringify({ gpus: ['RTX 5070'], cpus: ['Ryzen 7 5800X3D'], builds: [{ id: 'um', modes: { off: [t(20), t(22)], on: [] } }, { id: 'dois', modes: { off: [t(40), t(44)], on: [t(30)] } }] }))
+      return res.end(JSON.stringify({ gpus: ['RTX 5070'], cpus: ['Ryzen 7 5800X3D'], builds: [{ id: 'um', modes: { off: [], on: [t(20), t(22)] } }, { id: 'dois', modes: { off: [], on: [t(40), t(44)] } }] }))
     }
     // actiVIty falso: o Port Tres, que o PortWatch não acompanha, com o FPS do teste justo na placa de referência
     if (url === '/api/overview') {
@@ -786,7 +786,7 @@ test('PortWatch: % na corrida, FPS com a placa do PC e port recomendado; actiVIt
   await expect(pw).toContainText('No seu PC (RTX 5070)')
   await expect(pw).toContainText('42 fps')
   await expect(pw).toContainText('média de 2 testes com a sua placa')
-  await expect(pw).toContainText('com ray tracing: 30 fps')
+  await expect(pw).toContainText('ray tracing ligado')
   await expect(pw).toContainText('Recomendado para o seu PC')
   await row('Port Um').click()
   await expect(pw).toContainText('91,2%')

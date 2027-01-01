@@ -18,14 +18,14 @@ const data: PortwatchData = {
     cpus: CPUS,
     builds: [
       // LarpCity: 4 testes com a RTX 5070, 3 deles com o 5800X3D; um que não chegou ao jogo e um no Linux não contam
-      { id: 'cnf', modes: { off: [row(0, 0, 30), row(0, 0, 32), row(0, 0, 34), row(0, 1, 50), row(0, 0, 99, 3), row(0, 0, 99, 5, 2), row(1, 2, 20)], on: [row(0, 2, 25)] } },
+      { id: 'cnf', modes: { on: [row(0, 0, 30), row(0, 0, 32), row(0, 0, 34), row(0, 1, 50), row(0, 0, 99, 3), row(0, 0, 99, 5, 2), row(1, 2, 20)] } },
       // MiniXS: 2 testes com a RTX 5070, outros processadores
-      { id: 'minixs', modes: { off: [row(0, 1, 40), row(0, 2, 44)], on: [] } },
-      { id: 'vodka', modes: { off: [row(1, 0, 27)], on: [] } },
+      { id: 'minixs', modes: { on: [row(0, 1, 40), row(0, 2, 44)] } },
+      { id: 'vodka', modes: { on: [row(1, 0, 27)] } },
       // memória: 3 testes com 16 GB (um deles com o 5800X3D), 2 com 32 GB e o 5800X3D
       {
         id: 'ram',
-        modes: { off: [row(0, 0, 20, 5, 1, 16), row(0, 1, 22, 5, 1, 16), row(0, 2, 24, 5, 1, 16), row(0, 0, 40), row(0, 0, 44)], on: [] }
+        modes: { on: [row(0, 0, 20, 5, 1, 16), row(0, 1, 22, 5, 1, 16), row(0, 2, 24, 5, 1, 16), row(0, 0, 40), row(0, 0, 44)] }
       }
     ]
   }
@@ -81,24 +81,23 @@ describe('estatísticas de um port', () => {
   })
   it('FPS médio: o setup deste PC quando há testes suficientes com o mesmo processador e/ou memória; senão, a placa', () => {
     // 3 testes com a placa, o processador e a memória deste PC
-    expect(fpsFor(data, 'cnf', pc, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: 32 })
+    expect(fpsFor(data, 'cnf', pc)).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: 32 })
     // outro processador: os 4 com a mesma memória
-    expect(fpsFor(data, 'cnf', { ...pc, cpu: 'Core i7-13700K' }, 'off')).toEqual({ avg: 36.5, reports: 4, sameCpu: false, ram: 32 })
+    expect(fpsFor(data, 'cnf', { ...pc, cpu: 'Core i7-13700K' })).toEqual({ avg: 36.5, reports: 4, sameCpu: false, ram: 32 })
     // mesmo processador, outra memória: os 3 com o processador
-    expect(fpsFor(data, 'cnf', { ...pc, ram: 16 }, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: null })
+    expect(fpsFor(data, 'cnf', { ...pc, ram: 16 })).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: null })
     // memória desconhecida: só o processador conta
-    expect(fpsFor(data, 'cnf', { ...pc, ram: null }, 'off')).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: null })
-    expect(fpsFor(data, 'cnf', pc, 'on')).toEqual({ avg: 25, reports: 1, sameCpu: false, ram: null })
+    expect(fpsFor(data, 'cnf', { ...pc, ram: null })).toEqual({ avg: 32, reports: 3, sameCpu: true, ram: null })
     // processador fora da lista, 16 GB: os 3 com essa memória
-    expect(fpsFor(data, 'ram', { ...pc, cpu: null, ram: 16 }, 'off')).toEqual({ avg: 22, reports: 3, sameCpu: false, ram: 16 })
+    expect(fpsFor(data, 'ram', { ...pc, cpu: null, ram: 16 })).toEqual({ avg: 22, reports: 3, sameCpu: false, ram: 16 })
     // o processador vem antes da memória: com o 5800X3D e 16 GB, os 3 com o processador
-    expect(fpsFor(data, 'ram', { ...pc, ram: 16 }, 'off')).toEqual({ avg: 34.7, reports: 3, sameCpu: true, ram: null })
+    expect(fpsFor(data, 'ram', { ...pc, ram: 16 })).toEqual({ avg: 34.7, reports: 3, sameCpu: true, ram: null })
     // 32 GB e o 5800X3D: só 2 testes com os dois; 3 com o processador
-    expect(fpsFor(data, 'ram', pc, 'off')).toEqual({ avg: 34.7, reports: 3, sameCpu: true, ram: null })
+    expect(fpsFor(data, 'ram', pc)).toEqual({ avg: 34.7, reports: 3, sameCpu: true, ram: null })
     // 64 GB e outro processador: ninguém igual, todos os 5 com a placa
-    expect(fpsFor(data, 'ram', { ...pc, cpu: null, ram: 64 }, 'off')).toEqual({ avg: 30, reports: 5, sameCpu: false, ram: null })
-    expect(fpsFor(data, 'vodka', pc, 'off')).toBeNull()
-    expect(fpsFor(data, 'cnf', { ...pc, gpu: null }, 'off')).toBeNull()
+    expect(fpsFor(data, 'ram', { ...pc, cpu: null, ram: 64 })).toEqual({ avg: 30, reports: 5, sameCpu: false, ram: null })
+    expect(fpsFor(data, 'vodka', pc)).toBeNull()
+    expect(fpsFor(data, 'cnf', { ...pc, gpu: null })).toBeNull()
   })
   it('% na corrida e recomendado: maior FPS com a placa deste PC (2+ testes); sem isso, o mais à frente', () => {
     const list = [
@@ -117,6 +116,6 @@ describe('estatísticas de um port', () => {
     expect(recommend([{ id: 'x', stats: null }])).toBeNull()
   })
   it('link do estimador com as peças deste PC', () => {
-    expect(fpsPageUrl(data, pc)).toBe('https://portwatch-vi.xyz/fps/#gpu=RTX+5070&cpu=Ryzen+7+5800X3D&ram=32&os=Windows&rt=off')
+    expect(fpsPageUrl(data, pc)).toBe('https://portwatch-vi.xyz/fps/#gpu=RTX+5070&cpu=Ryzen+7+5800X3D&ram=32&os=Windows')
   })
 })

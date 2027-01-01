@@ -103,10 +103,8 @@ export interface PortwatchStats {
   build: string
   /** % na corrida (pontuação do Lab, 0-100); null = ainda sem pontuação */
   race: number | null
-  /** ray tracing desligado; null = nenhum teste com a placa deste PC */
+  /** ray tracing ligado (o único modo que o PortWatch testa); null = nenhum teste recente com a placa deste PC */
   fps: FpsStat | null
-  /** ray tracing ligado */
-  fpsRt: FpsStat | null
   /** o port recomendado para este PC entre os da lista */
   recommended: boolean
 }

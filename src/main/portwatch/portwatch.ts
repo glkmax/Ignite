@@ -4,7 +4,8 @@
  *
  * Fontes, as mesmas que o site usa e publica:
  *  - data/community.json: pontuação do Lab por build (`lab.score` = a barra da corrida, 0-100).
- *  - api/lab/samples: os testes dos últimos 30 dias, sem nome, id ou hora; uma linha por teste.
+ *  - api/lab/samples: os testes dos últimos 14 dias, sem nome, id ou hora; uma linha por teste.
+ *    Since 2026-12-16 the Lab only takes tests with ray tracing on (`modes.on`); `modes.off` is always empty.
  *
  * O build do PortWatch é achado pelo repositório: o `repo` dele tem de ser um dos repositórios do provider.
  * Funções puras daqui são testadas no Vitest; fetchPortwatch() é quem vai à rede.
@@ -30,7 +31,7 @@ export interface CommunityBuild {
 export interface PortwatchData {
   builds: Record<string, CommunityBuild>
   /** api/lab/samples como vem */
-  samples: { gpus: string[]; cpus: string[]; builds: { id: string; modes: { off?: number[][]; on?: number[][] } }[] }
+  samples: { gpus: string[]; cpus: string[]; builds: { id: string; modes: { on?: number[][] } }[] }
 }
 
 /** Degrau do Lab a partir do qual o teste tem FPS de jogo (none, loads, boots, menu, world, playable). */
@@ -114,15 +115,15 @@ export function buildFor(builds: Record<string, CommunityBuild>, repos: string[]
 }
 
 /**
- * FPS médio de um build num modo de ray tracing, nos testes do Windows com a placa deste PC que chegaram ao
+ * FPS médio de um build (ray tracing ligado, a regra do Lab), nos testes do Windows com a placa deste PC que chegaram ao
  * jogo. Dentre eles, usa o grupo mais parecido com este PC que tenha SAME_SETUP_MIN testes ou mais, nesta ordem:
  * mesmo processador e mesma memória, mesmo processador, mesma memória; sem nenhum, todos os da placa.
  * A memória é a dos GB redondos (16, 32...), como o PortWatch guarda e como pc.ts lê.
  * Linha do samples: [placa, processador, ram, sistema, degrau, fps, 1% low, flags]; placa/processador são
  * índices das listas da resposta, sistema 1 = Windows, 2 = Linux, 0 = não informado.
  */
-export function fpsFor(data: PortwatchData, buildId: string, pc: PcSpecs, mode: 'off' | 'on'): FpsStat | null {
-  const rows = data.samples.builds.find((b) => b.id === buildId)?.modes[mode] ?? []
+export function fpsFor(data: PortwatchData, buildId: string, pc: PcSpecs): FpsStat | null {
+  const rows = data.samples.builds.find((b) => b.id === buildId)?.modes.on ?? []
   const gpus = new Set(gpuIndexes(data.samples.gpus, pc.gpu))
   if (!gpus.size) return null
   const cpus = new Set(cpuIndexes(data.samples.cpus, pc.cpu))
@@ -153,14 +154,13 @@ export function statsFor(data: PortwatchData, repos: string[], pc: PcSpecs, buil
   return {
     build: id,
     race: typeof score === 'number' && Number.isFinite(score) ? Math.round(score * 10) / 10 : null,
-    fps: fpsFor(data, id, pc, 'off'),
-    fpsRt: fpsFor(data, id, pc, 'on')
+    fps: fpsFor(data, id, pc)
   }
 }
 
 /**
  * Port recomendado para este PC, entre os que a tela mostra: o de maior FPS médio com a placa deste PC
- * (e o processador e a memória, quando fpsFor tem testes suficientes com eles; ray tracing desligado, com RECOMMEND_MIN testes ou mais); sem esse dado em nenhum, o mais à frente na
+ * (e o processador e a memória, quando fpsFor tem testes suficientes com eles; com RECOMMEND_MIN testes ou mais); sem esse dado em nenhum, o mais à frente na
  * corrida. Empate: o primeiro da lista. null = nenhum tem dado.
  */
 export function recommend(list: { id: string; stats: Omit<PortwatchStats, 'recommended'> | null }[]): string | null {
@@ -195,7 +195,6 @@ export function fpsPageUrl(data: PortwatchData | null, pc: PcSpecs): string {
   if (cpu) q.set('cpu', cpu)
   if (pc.ram) q.set('ram', String(pc.ram))
   q.set('os', 'Windows')
-  q.set('rt', 'off')
   return `${PORTWATCH}/fps/#${q.toString()}`
 }
 

@@ -66,9 +66,8 @@ export const en = {
   pwOnYourPc: (gpu: string | null) => (gpu ? `On your PC (${gpu})` : 'On your PC'),
   pwFps: (fps: string) => `${fps} fps`,
   pwFpsWhere: (n: number, sameCpu: boolean, ram: number | null) =>
-    `average of ${n} test${n === 1 ? '' : 's'} with your graphics card${sameCpu && ram ? `, processor and ${ram} GB of RAM` : sameCpu ? ' and processor' : ram ? ` and ${ram} GB of RAM` : ''}, ray tracing off`,
-  pwFpsRt: (fps: string) => `with ray tracing: ${fps} fps`,
-  pwNoFps: 'No PortWatch tests with your graphics card yet',
+    `average of ${n} test${n === 1 ? '' : 's'} with your graphics card${sameCpu && ram ? `, processor and ${ram} GB of RAM` : sameCpu ? ' and processor' : ram ? ` and ${ram} GB of RAM` : ''}, ray tracing on`,
+  pwNoFps: 'No recent PortWatch tests with your graphics card',
   pwOpen: 'PortWatch',
   pwOpenTip: 'Open the PortWatch fps estimator with your PC parts',
   // actiVIty (reserva do PortWatch)
@@ -281,9 +280,8 @@ export const ptBR: typeof en = {
   pwOnYourPc: (gpu: string | null) => (gpu ? `No seu PC (${gpu})` : 'No seu PC'),
   pwFps: (fps: string) => `${fps} fps`,
   pwFpsWhere: (n: number, sameCpu: boolean, ram: number | null) =>
-    `média de ${n} teste${n === 1 ? '' : 's'} com a sua placa${sameCpu && ram ? `, o seu processador e ${ram} GB de RAM` : sameCpu ? ' e o seu processador' : ram ? ` e ${ram} GB de RAM` : ''}, ray tracing desligado`,
-  pwFpsRt: (fps: string) => `com ray tracing: ${fps} fps`,
-  pwNoFps: 'Ainda não há testes no PortWatch com a sua placa',
+    `média de ${n} teste${n === 1 ? '' : 's'} com a sua placa${sameCpu && ram ? `, o seu processador e ${ram} GB de RAM` : sameCpu ? ' e o seu processador' : ram ? ` e ${ram} GB de RAM` : ''}, ray tracing ligado`,
+  pwNoFps: 'Nenhum teste recente no PortWatch com a sua placa',
   pwOpen: 'PortWatch',
   pwOpenTip: 'Abrir o estimador de FPS do PortWatch com as peças do seu PC',
   // actiVIty (reserva do PortWatch)
